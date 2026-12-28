@@ -1,0 +1,10 @@
+# Nihongo
+
+A personal Japanese course for the iPhone Home Screen. Plain HTML, CSS and JavaScript, with no build step: host the folder on any HTTPS site.
+
+- `js/lessons.js`: lesson content. `js/core.js`: scheduling and saved progress. `js/app.js`: screens.
+- `audio/manifest.json`: maps a Japanese text to a clip file in `audio/`. Texts without a clip use the phone's own voice.
+- Tests: `npm test`. After changing any file, bump `VERSION` in `sw.js` so phones pick it up.
+- `tools/build-dictionary.py` rebuilds `data/dictionary.json`.
+
+Dictionary data: JMdict (EDRDG licence) and Kanjium pitch accents (CC BY-SA 4.0). Scheduler: ts-fsrs (MIT).

@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as core from '../js/core.js';
+import { lessons, extras } from '../js/lessons.js';
+import { sets, choices, romaji, pitch, beats, hint } from '../js/kana.js';
+
+test('kana sets are complete and named', () => {
+  assert.deepEqual([sets.hiragana.length, sets.katakana.length, sets.hiraganaVoiced.length], [46, 46, 23]);
+  for (const k of Object.values(sets).flat()) assert.ok(romaji(k), k);
+});
+test('choices never include two right answers', () => {
+  for (const set of Object.values(sets)) for (const k of set) for (let i = 0; i < 20; i++) {
+    const c = choices(k, set);
+    assert.equal(new Set(c).size, 4); assert.ok(c.includes(k));
+    assert.equal(c.filter((x) => romaji(x) === romaji(k)).length, 1);
+  }
+  assert.ok(hint('め', 'ぬ'));
+});
+test('pitch follows Tokyo rules', () => {
+  const p = (k, a) => pitch(k, a).map(([, x]) => (x ? 'H' : 'L')).join('');
+  assert.deepEqual([p('みず', 0), p('ねこ', 1), p('コーヒー', 3), p('すみません', 4), p('ジュース', 1)], ['LH', 'HL', 'LHHL', 'LHHHL', 'HLL']);
+  assert.equal(beats('チョコレート').length, 5);
+});
+test('lesson content is well formed', () => {
+  const all = [...lessons.flatMap((l) => l.words), ...extras];
+  assert.equal(new Set(all.map((w) => w.id)).size, all.length);
+  for (const w of all) { assert.ok(w.ex && w.exEn && w.accent <= beats(w.kana).length, w.kana); }
+  for (const l of lessons) if (l.note.hit) assert.ok(l.note.jp.includes(l.note.hit));
+});
+test('a new word comes back tomorrow, then spreads out', () => {
+  const s = core.blank(), now = new Date(2026, 0, 5, 21), w = lessons[0].words[0], key = 'w:' + w.id;
+  core.addWord(s, w, now);
+  assert.equal(core.due(s, now).length, 0); assert.equal(core.due(s, now, 1).length, 1);
+  let t = core.startOfDay(1, now), last = 0;
+  for (let i = 0; i < 5; i++) { core.grade(s, key, 'knew', t); const gap = (s.cards[key].due - t) / 864e5; assert.ok(gap > last, `${gap} > ${last}`); last = gap; t = new Date(s.cards[key].due); }
+  core.grade(s, key, 'forgot', t); assert.ok((s.cards[key].due - t) / 864e5 < last);
+});
+test('missed kana return tomorrow, known kana wait', () => {
+  const s = core.blank(), now = new Date(2026, 0, 5, 9);
+  core.grade(s, 'k:ぬ', 'forgot', now); core.grade(s, 'k:あ', 'easy', now);
+  assert.deepEqual(core.due(s, now, 1), ['k:ぬ']); assert.equal(core.due(s, now).length, 0);
+});
+test('saving round-trips and bad data starts fresh', () => {
+  const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  const s = core.blank(); core.addWord(s, extras[0]); core.finishLesson(s); core.save(s, store);
+  assert.deepEqual(core.load(store), JSON.parse(JSON.stringify(s)));
+  m.set('nihongo', '{broken'); assert.equal(core.load(store).day, 0); assert.equal(core.valid({ v: 1 }), false);
+});
+test('extra words skip what you have', () => {
+  const s = core.blank(), first = core.nextWords(s, 5);
+  assert.equal(first[0].kana, 'すみません'); core.markKnown(s, first[0].id);
+  assert.notEqual(core.nextWords(s, 5)[0].id, first[0].id);
+});
