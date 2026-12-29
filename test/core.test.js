@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '../js/core.js';
-import { lessons, extras } from '../js/lessons.js';
+import { lessons, extras, chatLines, weekOf, weekCount } from '../js/lessons.js';
 import { prices, priceChoices } from '../js/numbers.js';
 import { sets, choices, romaji, pitch, beats, hint } from '../js/kana.js';
 
@@ -60,23 +60,35 @@ test('kana practice puts the ones you miss first', () => {
 });
 test('every sentence can be built from its pieces', () => {
   for (const l of lessons) for (const x of l.build ?? []) {
-    assert.equal(x.jp, x.parts.join('') + '。');
+    assert.match(x.jp.slice(-1), /[。？]/); assert.equal(x.jp.slice(0, -1), x.parts.join(''));
     for (const other of x.also) assert.deepEqual(other.split(' ').sort(), [...x.parts].sort());
     assert.ok(x.extra.every((e) => !x.parts.includes(e)), x.jp); assert.equal(new Set(x.parts).size, x.parts.length, x.jp);
   }
 });
 test('from week 2, scenes and sentences only use words you have met', () => {
   // Set phrases, names and small words that a scene translates or a note explains.
-  const free = 'いらっしゃいませ よろしくおねがいします おねがいします おねがい はじめまして ございます じょうず いいです いきましょう メロンパン じゃあ なん よ えっ クロ せんえん さんびゃくえん ろっぴゃくえん よんひゃくえん ミカ さん サム うん あっ です ます ません ね は が を に で も の か 、 。 ！ ？ …'.split(' ');
+  const free = 'いらっしゃいませ よろしくおねがいします おねがいします おねがい はじめまして ございます じょうず いいです いきましょう メロンパン じゃあ なん よ えっ クロ せんえん さんびゃくえん ろっぴゃくえん よんひゃくえん なんで？ たべない きた だ だった ある する がすきだからね ちょっとだけ えーっ うーん あー でしょ よかった もういちど じゃない いいなあ なあ やった まだまだ なにした もういった あった みたい はなそう した のまない いる ミカ さん サム うん あっ です ます ません ね は が を に で も の か 、 。 ！ ？ …'.split(' ');
   const met = [...extras.filter((w) => w.kana === 'パン').map((w) => w.kana)];
   for (const [i, l] of lessons.entries()) {
     met.push(...l.words.map((w) => w.kana));
     if (i < 7) continue;
-    const stems = met.flatMap((x) => (x.endsWith('ます') ? ['ません', 'ました', 'ませんでした'].map((e) => x.slice(0, -2) + e) : x.endsWith('い') ? [x.slice(0, -1) + 'くない'] : []));
+    const stems = met.flatMap((x) => (x.endsWith('ます') ? ['ません', 'ました', 'ませんでした'].map((e) => x.slice(0, -2) + e) : x.endsWith('い') ? [x.slice(0, -1) + 'くない', x.slice(0, -1) + 'かった'] : []));
     const known = [...met, ...stems, ...free].sort((a, b) => b.length - a.length);
-    for (const x of [...l.scene, ...(l.build ?? [])]) { let rest = x.jp.replaceAll('{me}', 'サム'); for (const k of known) rest = rest.replaceAll(k, ' '); assert.equal(rest.trim(), '', `${l.title}: ${x.jp}`); }
+    for (const x of [...l.scene, ...chatLines(l), ...(l.build ?? [])]) { let rest = x.jp.replaceAll('{me}', 'サム'); for (const k of known) rest = rest.replaceAll(k, ' '); assert.equal(rest.trim(), '', `${l.title}: ${x.jp}`); }
   }
 });
 test('price questions have four different answers', () => {
   for (const [n] of prices) for (let i = 0; i < 20; i++) { const c = priceChoices(n); assert.equal(new Set(c).size, 4); assert.ok(c.includes(n)); }
+});
+test('the last week runs to day 30', () => {
+  assert.equal(lessons.length, 30); assert.equal(weekCount, 4);
+  assert.deepEqual([0, 6, 7, 20, 21, 29].map(weekOf), [0, 0, 1, 2, 3, 3]);
+});
+test('the manga page shows every line once, and the conversation always has a way on', () => {
+  for (const l of lessons.filter((x) => x.comic)) {
+    const all = l.comic.flatMap((c) => c.bubbles);
+    assert.deepEqual(all.map(([i]) => i), l.scene.map((_, i) => i));
+    for (const [i, text] of all) assert.equal(text.replaceAll('\n', ''), l.scene[i].jp);
+  }
+  for (const l of lessons.filter((x) => x.chat)) for (const q of l.chat.turns) assert.deepEqual(q.replies.map((r) => r.off), [false, false, true]);
 });

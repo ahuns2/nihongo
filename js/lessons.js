@@ -3,10 +3,34 @@
 const w = (kana, kanji, en, accent, ex, exEn, note) => ({ id: kana + '|' + kanji, kana, kanji, en, accent, ex, exEn, note });
 const s = (who, jp, en) => ({ who, jp, en });
 // A sentence to put together. Spaces split the pieces, extra is what doesn't belong, and also lists other correct orders.
-const b = (en, jp, extra = '', ...also) => ({ en, jp: jp.replaceAll(' ', '') + '。', parts: jp.split(' '), extra: extra ? extra.split(' ') : [], also });
+const b = (en, jp, extra = '', ...also) => ({ en, jp: jp.replaceAll(' ', '') + (en.endsWith('?') && !/[かね]$/.test(jp) ? '？' : '。'), parts: jp.split(' '), extra: extra ? extra.split(' ') : [], also });
 // Same sounds, different pitch. The kanji names the clip.
 const chopsticks = [['箸', 'はし', 1, 'chopsticks'], ['橋', 'はし', 2, 'bridge']], rain = [['雨', 'あめ', 1, 'rain'], ['飴', 'あめ', 0, 'candy']], salmon = [['鮭', 'さけ', 1, 'salmon'], ['酒', 'さけ', 0, 'alcohol']],
-  paper = [['神', 'かみ', 1, 'god'], ['紙', 'かみ', 2, 'paper']], castle = [['白', 'しろ', 1, 'white'], ['城', 'しろ', 0, 'castle']], now = [['今', 'いま', 1, 'now'], ['居間', 'いま', 2, 'living room']];
+  paper = [['神', 'かみ', 1, 'god'], ['紙', 'かみ', 2, 'paper']], castle = [['白', 'しろ', 1, 'white'], ['城', 'しろ', 0, 'castle']], now = [['今', 'いま', 1, 'now'], ['居間', 'いま', 2, 'living room']],
+  cut = [['切る', 'きる', 1, 'to cut'], ['着る', 'きる', 0, 'to wear']], oyster = [['牡蠣', 'かき', 1, 'oyster'], ['柿', 'かき', 0, 'persimmon']];
+
+// Day 30. Mika speaks, you pick an answer. The first two answers fit, the last one doesn't, and she'll say so.
+const reply = (jp, en, back, backEn, off = false) => ({ jp, en, back: s('Mika', back, backEn), off });
+const talk = {
+  who: 'Mika',
+  turns: [
+    { ...s('Mika', 'あっ！いま、ひま？', 'Oh, hey! Are you free right now?'), replies: [
+      reply('うん、ひま！', 'Yeah, I’m free!', 'よかった！', 'Oh good!'), reply('うーん、ちょっと…', 'Hmm, not really…', 'えーっ、ちょっとだけ！', 'Aw, just for a bit!'), reply('うん、おいしい！', 'Yeah, it’s delicious!', 'えっ？おいしい？', 'Huh? Delicious?', true)] },
+    { ...s('Mika', 'きのう、なにした？', 'What did you do yesterday?'), replies: [
+      reply('えいがみた。', 'I watched a movie.', 'いいね！わたしもみたい！', 'Nice! I want to see one too!'), reply('ラーメンたべた。', 'I had ramen.', 'えーっ、いいなあ！', 'Aw, I’m jealous!'), reply('あした、いく。', 'I’m going tomorrow.', 'えっ？きのうだよ、きのう。', 'Huh? Yesterday, I said.', true)] },
+    { ...s('Mika', 'みて、みて！クロのしゃしん！', 'Look, look! A photo of Kuro!'), replies: [
+      reply('かわいいね！', 'So cute!', 'でしょ？', 'Right?'), reply('おおきいね…', 'He’s big, isn’t he…', 'うん。おにぎりがすきだからね。', 'Yeah. Well, he loves rice balls.'), reply('はい、せんえん。', 'Here, 1,000 yen.', 'えっ？おかね？なんで？', 'Huh? Money? Why?', true)] },
+    { ...s('Mika', 'あー、おなかすいた！なにたべたい？', 'Ah, I’m starving! What do you want to eat?'), replies: [
+      reply('ラーメンがたべたい！', 'I want ramen!', 'わたしも！', 'Me too!'), reply('おにぎりがたべたい。', 'I want a rice ball.', 'クロもすきだよ、おにぎり。', 'Kuro likes those too, you know.'), reply('みぎだよ。', 'It’s on the right.', 'えっ？みぎ？', 'Huh? The right?', true)] },
+    { ...s('Mika', 'じゃあ、いまいく？', 'So, want to go now?'), replies: [
+      reply('うん、いく！', 'Yeah, let’s go!', 'やった！', 'Yay!'), reply('ちょっとまって！', 'Wait a second!', 'うん、いいよ。', 'Sure, no rush.'), reply('ううん、いった。', 'No, I went.', 'えっ、もういった？', 'What, you already went?', true)] },
+    { ...s('Mika', 'にほんご、じょうずだね！', 'Your Japanese is really good!'), replies: [
+      reply('ありがとう！', 'Thank you!', 'ほんとうだよ！', 'I mean it!'), reply('ううん、まだまだ。', 'No, I’ve got a long way to go.', 'ううん、ほんとうにじょうずだよ！', 'No, you’re really good!'), reply('いくら？', 'How much?', 'えっ？おかねじゃないよ！', 'Huh? I’m not selling anything!', true)] },
+  ],
+  end: s('Mika', 'また、いっしょにはなそうね！', 'Let’s talk again soon!'),
+};
+const path = (t) => [...t.turns.flatMap(({ replies: [r], ...q }) => [s(q.who, q.jp, q.en), s('You', r.jp, r.en), r.back]), t.end];
+export const chatLines = (l) => (l.chat ? l.chat.turns.flatMap((q) => q.replies.flatMap((r) => [s('You', r.jp, r.en), r.back])) : []);
 
 export const lessons = [
   {
@@ -284,7 +308,144 @@ export const lessons = [
     build: [b('There’s a cat at home.', 'いえ に ねこ が います', 'で', 'ねこ が いえ に います'), b('The cat’s name is Kuro.', 'ねこ の なまえ は クロ です', 'を'), b('I ate ramen yesterday.', 'きのう ラーメン を たべました', 'たべます', 'ラーメン を きのう たべました'), b('I really like cats.', 'ねこ が とても すき です', 'を', 'とても ねこ が すき です'), b('How much is the coffee?', 'コーヒー は いくら です か', 'なに')],
     scene: [s('Woman', 'あっ、こんにちは！', 'Oh, hello!'), s('You', 'こんにちは！', 'Hello!'), s('Woman', 'きょうとでまんがをかいましたか。', 'Did you buy manga in Kyoto?'), s('You', 'はい、かいました。これです。', 'Yes, I did. This is it.'), s('Woman', 'ねこのまんがですね。かわいい！', 'A cat manga. How cute!'), s('You', 'ねこがすきですか。', 'Do you like cats?'), s('Woman', 'はい、とてもすきです。いえにいます。', 'Yes, very much. I have one at home.'), s('You', 'なまえはなんですか。', 'What’s its name?'), s('Woman', 'ラーメンです。', 'It’s Ramen.'), s('You', 'えっ、ラーメンですか。おもしろいなまえですね！', 'Ramen? What a fun name!'), s('Woman', 'はい。とてもおおきいねこです。', 'Yes. And a very big cat.')],
   },
+  {
+    title: 'Talking like friends', can: 'You can make plans with a friend.', key: 'いっしょにいく？', jpTitle: 'いっしょにいく？',
+    words: [
+      w('いく', '行く', 'to go (casual)', 0, 'あした、いく。', 'I’m going tomorrow.', 'What いきます turns into with friends.'),
+      w('たべる', '食べる', 'to eat (casual)', 2, 'なにたべる？', 'What are you having?', 'What たべます turns into with friends.'),
+      w('のむ', '飲む', 'to drink (casual)', 1, 'おちゃ、のむ？', 'Want some tea?', 'What のみます turns into with friends.'),
+      w('みる', '見る', 'to see, to watch (casual)', 1, 'アニメ、みる？', 'Want to watch some anime?', 'What みます turns into with friends.'),
+      w('いっしょに', '一緒に', 'together', 0, 'いっしょにたべる？', 'Want to eat together?'),
+    ],
+    note: { mark: 'いく', title: 'ます goes away', jp: 'いっしょにいく？', hit: 'いく', en: 'Want to come along?', ru: 'Пойдёшь со мной?',
+      text: ['Russian goes from вы to ты. Japanese changes the verb: いきます to a stranger, いく to a friend. It’s also the form dictionaries list.', 'たべます swaps ます for る: たべる. Others move their last sound to “u”: のみます, のむ.'] },
+    build: [b('I’m going to Kyoto tomorrow.', 'あした きょうと に いく', 'を', 'きょうと に あした いく'), b('I’ll watch a movie at home.', 'いえ で えいが を みる', 'のむ', 'えいが を いえ で みる'), b('We’ll have ramen together.', 'いっしょに ラーメン を たべる', 'みる', 'ラーメン を いっしょに たべる')],
+    scene: [s('Ken', 'あした、きょうとにいく！', 'I’m going to Kyoto tomorrow!'), s('You', 'えっ、きょうと？', 'Oh, Kyoto?'), s('Ken', 'うん。いっしょにいく？', 'Yeah. Want to come along?'), s('You', 'いく！', 'I’m in!'), s('Ken', 'ラーメンもたべる？', 'Want to get ramen too?'), s('You', 'うん、たべる！', 'Yeah, let’s!')],
+  },
+  {
+    title: 'Are you free?', can: 'You can ask a friend what they’re up for.', key: 'いま、ひま？', jpTitle: 'いま、ひま？',
+    words: [
+      w('ひま', '暇', 'free, not busy', 0, 'あした、ひま？', 'Are you free tomorrow?'),
+      w('うん', '', 'yeah', 1, 'うん、いく。', 'Yeah, I’ll go.', 'Short, and it falls.'),
+      w('ううん', '', 'no (casual)', null, 'ううん、ひま。', 'No, I’m free.', 'Longer than うん. It dips in the middle, like “uh-uh.”'),
+      w('いま', '今', 'now', 1, 'いま、どこ？', 'Where are you right now?'),
+      w('ちょっと', '', 'a little; a soft way to say no', 1, 'あしたはちょっと…', 'Tomorrow’s a bit difficult…'),
+    ],
+    ear: [['うん', 'yeah', 'ううん', 'no'], ['ここ', 'here', 'こうこう', 'high school'], ['ビル', 'building', 'ビール', 'beer']],
+    note: { mark: '？', title: 'Your voice asks the question', jp: 'いま、ひま？', hit: '？', en: 'Are you free right now?', ru: 'Ты сейчас свободен?',
+      text: ['With friends, か and です drop away. So do を, は and が when the meaning is clear: ラーメン、たべる？', 'In Russian your voice jumps on the key word. Here it rises at the very end, so keep the rest level.', 'ちょっと… with a trailing voice means no. Nobody will ask why.'] },
+    build: [b('Are you free right now?', 'いま ひま', 'いく'), b('Want to have coffee together?', 'いっしょに コーヒー のむ', 'みる', 'コーヒー いっしょに のむ'), b('Are you going to Kyoto tomorrow?', 'あした きょうと いく', 'たべる', 'きょうと あした いく')],
+    scene: [s('Ken', 'いま、ひま？', 'Are you free right now?'), s('You', 'うん、ひま！', 'Yeah, I’m free!'), s('Ken', 'えいが、みる？', 'Want to watch a movie?'), s('You', 'なんのえいが？', 'What movie?'), s('Ken', 'ねこのえいが！', 'A cat movie!'), s('You', 'えっ、またねこ？うーん、ちょっと…', 'What, cats again? Hmm, I don’t know…')],
+  },
+  {
+    title: 'No money for ramen', can: 'You can say no to a friend.', key: 'きょうはいかない。', jpTitle: 'おかね、ない',
+    words: [
+      w('きょう', '今日', 'today', 1, 'きょうです。', 'It’s today.'),
+      w('おかね', 'お金', 'money', 0, 'おかね、ある？', 'Do you have money?'),
+      w('ない', '', 'there isn’t any (casual)', 1, 'じかんがない！', 'There’s no time!', 'The casual ありません. じかん is time.'),
+      w('いかない', '行かない', 'not going (casual)', 0, 'わたしはいかない。', 'I’m not going.', 'What いきません turns into with friends.'),
+      w('わからない', '分からない', 'I don’t know, I don’t get it', 3, 'うーん、わからない。', 'Hmm, I don’t know.'),
+    ],
+    note: { mark: 'ない', title: 'The casual “not”', jp: 'きょうはいかない。', hit: 'ない', en: 'I’m not going today.', ru: 'Сегодня не пойду.',
+      text: ['たべる drops る: たべない. Others move their last sound to “a”: いく, いかない. のむ, のまない.', 'ある doesn’t follow the rule. Its “not” is just ない.'] },
+    build: [b('I’m not going today.', 'きょう は いかない', 'いく'), b('There’s no coffee.', 'コーヒー が ない', 'いかない'), b('I don’t drink juice.', 'ジュース は のまない', 'のむ')],
+    scene: [s('You', 'きょう、ラーメンたべる？', 'Want to get ramen today?'), s('Ken', 'ううん、たべない。', 'No, I’ll pass.'), s('You', 'えっ、なんで？', 'Huh? How come?'), s('Ken', 'おかねがない…', 'I’ve got no money…'), s('You', 'じゃあ、おにぎり？', 'Rice balls, then?'), s('Ken', 'うん、おにぎりたべる！', 'Yeah, I’ll have a rice ball!')],
+  },
+  {
+    title: 'How was Kyoto?', can: 'You can tell a friend about your day.', key: 'たのしかった！', jpTitle: 'きょうと、いった？',
+    words: [
+      w('いった', '行った', 'went (casual)', 0, 'うみにいった。', 'I went to the sea.', 'What いきました turns into with friends.'),
+      w('たべた', '食べた', 'ate (casual)', 1, 'もうたべた。', 'I already ate.', 'What たべました turns into with friends.'),
+      w('みた', '見た', 'saw, watched (casual)', 1, 'アニメ、みた？', 'Did you watch the anime?', 'What みました turns into with friends.'),
+      w('たのしい', '楽しい', 'fun', 3, 'にほんごはたのしい。', 'Japanese is fun.'),
+      w('でも', '', 'but', 1, 'でも、おかねがない。', 'But I have no money.'),
+    ],
+    ear: [['いた', 'was there', 'いった', 'went'], ['した', 'did', 'しった', 'found out'], ['きた', 'came', 'きった', 'cut']],
+    note: { mark: 'た', title: 'The casual past', jp: 'きのう、えいがみた！', hit: 'た', en: 'We watched a movie yesterday!', ru: 'Вчера мы смотрели фильм!',
+      text: ['たべる swaps る for た: たべた. Others shift more, so learn them as they come: いく, いった. のむ, のんだ.', 'い words end in かった: おいしい, おいしかった. です turns into だった.', 'Mika has dropped です with you too. That’s how you know you’re friends.'] },
+    build: [b('I went to Tokyo yesterday.', 'きのう とうきょう に いった', 'で', 'とうきょう に きのう いった'), b('The movie was fun.', 'えいが は たのしかった', 'たのしい'), b('What did you eat yesterday?', 'きのう なに たべた', 'たべる')],
+    scene: [s('Mika', 'きのう、きょうといった？', 'Did you go to Kyoto yesterday?'), s('You', 'うん、いった！たのしかった！', 'Yeah, I did! It was fun!'), s('Mika', 'なにたべた？', 'What did you eat?'), s('You', 'ラーメンたべた。おいしかった！', 'I had ramen. It was so good!'), s('Mika', 'えいがもみた？', 'Did you see the movie too?'), s('You', 'みた。でも、またねこだった…', 'I did. But it was cats again…')],
+  },
+  {
+    title: 'So hungry', can: 'You can say what you want to do.', key: 'ラーメンがたべたい！', jpTitle: 'おなかすいた！',
+    words: [
+      w('おなかすいた', 'お腹すいた', 'I’m hungry', null, 'あー、おなかすいた！', 'Ah, I’m starving!', 'Friends leave out the が after おなか.'),
+      w('たべたい', '食べたい', 'want to eat', 3, 'ケーキがたべたい。', 'I want cake.'),
+      w('いきたい', '行きたい', 'want to go', 0, 'きょうとにいきたい。', 'I want to go to Kyoto.'),
+      w('あいたい', '会いたい', 'want to see (someone)', 3, 'ともだちにあいたい。', 'I want to see my friends.'),
+      w('こんど', '今度', 'next time, sometime soon', 1, 'こんど、いっしょにいく？', 'Want to go together sometime?'),
+    ],
+    note: { mark: 'たい', title: 'Want to', jp: 'ラーメンがたべたい！', hit: 'たい', en: 'I want to eat ramen!', ru: 'Хочу рамен!',
+      text: ['Swap ます for たい: いきます, いきたい. Where Russian adds хочу, Japanese changes the ending.', 'It works like an い word, so “don’t want to” is いきたくない.', 'With strangers, add です: いきたいです.'] },
+    build: [b('I want to eat ramen.', 'ラーメン が たべたい', 'いきたい'), b('I want to go to Kyoto again.', 'また きょうと に いきたい', 'で', 'きょうと に また いきたい'), b('I want to see Kuro.', 'クロ に あいたい', 'たべたい')],
+    scene: [s('Ken', 'あー、おなかすいた！', 'Ah, I’m starving!'), s('You', 'なにたべたい？', 'What do you want to eat?'), s('Ken', 'おにぎり、ケーキ、ラーメン…', 'Rice balls, cake, ramen…'), s('You', 'えっ、ぜんぶ？', 'What, all of it?'), s('Ken', 'うん、ぜんぶたべたい！', 'Yeah, I want it all!'), s('You', 'おかね、ある？', 'Do you have money?'), s('Ken', '…ない。', '…No.')],
+  },
+  {
+    title: 'A cold day', can: 'You can make small talk with a friend.', key: 'さむいね。', jpTitle: 'さむいね',
+    words: [
+      w('さむい', '寒い', 'cold (weather)', 2, 'そとはさむいです。', 'It’s cold outside.'),
+      w('ほんとう', '本当', 'really, true', 0, 'えっ、ほんとう？', 'What, really?', 'The う makes the o longer: “hontō.” Friends often cut it to ほんと.'),
+      w('すごい', '', 'amazing, wow', 2, 'すごいね！', 'That’s amazing!'),
+      w('そう', '', 'that’s right, so', 1, 'そうだね。', 'Yeah, true.'),
+      w('だめ', '', 'no good, not allowed', 2, 'だめだよ！', 'You can’t do that!'),
+    ],
+    ear: [cut, oyster, rain],
+    note: { mark: 'ね', title: 'ね agrees, よ informs', jp: 'さむいね。', hit: 'ね', en: 'Cold, isn’t it?', ru: 'Холодно, да?',
+      text: ['ね means “we both feel this, right?” Repeat the word back with ね and you’ve made small talk.', 'よ tells someone something new: おいしいよ is “it’s good, you know.” Russian ведь comes close.', 'After a noun, put だ first: ねこだよ, そうだね.'] },
+    build: [b('It’s cold today, isn’t it?', 'きょう さむい ね', 'よ'), b('This is really good, you know.', 'これ ほんとうに おいしい よ', 'ね'), b('Kuro’s a cat, you know.', 'クロ は ねこ だ よ', 'ね')],
+    scene: [s('Mika', 'さむいね。', 'It’s cold, isn’t it?'), s('You', 'うん、さむいね。', 'Yeah, it really is.'), s('Mika', 'あっ、クロだ！', 'Oh, it’s Kuro!'), s('You', 'えっ、どこ？', 'Huh? Where?'), s('Mika', 'あそこだよ。', 'Over there.'), s('You', 'ほんとうだ！おおきいね！', 'Oh yeah! He’s so big!'), s('Mika', 'あっ、だめだよ！わたしのおにぎり！', 'Hey, no! That’s my rice ball!')],
+  },
+  {
+    title: 'Running for the train', can: 'You can ask a friend to wait, look or hurry.', key: 'ちょっとまって！', jpTitle: 'まって！',
+    words: [
+      w('まって', '待って', 'wait!', 1, 'ちょっとまって！', 'Wait a second!'),
+      w('みて', '見て', 'look!', 1, 'これ、みて！', 'Look at this!'),
+      w('きて', '来て', 'come here!', 1, 'ちょっときて。', 'Come here a second.'),
+      w('はやく', '早く', 'quickly, hurry', 1, 'はやく、はやく！', 'Hurry, hurry!'),
+      w('すぐ', '', 'right away, soon', 1, 'すぐいく！', 'I’ll be right there!'),
+    ],
+    ear: [['きて', 'come', 'きいて', 'listen'], ['いて', 'stay', 'いって', 'go'], ['まて', 'halt!', 'まって', 'wait']],
+    note: { mark: 'て', title: 'Asks a friend to do something', jp: 'ちょっとまって！', hit: 'て', en: 'Wait a second!', ru: 'Подожди!',
+      text: ['Take the casual past and change た to て: たべた, たべて. いった, いって. It works for every verb.', 'Add ください and it’s polite: まってください.', 'Add る for right now: なにしてる？ is “what are you up to?”'] },
+    build: [b('Wait a second.', 'ちょっと まって', 'みて'), b('Come to the station right away.', 'すぐ えき に きて', 'で', 'えき に すぐ きて'), b('Look at Kuro’s photo.', 'クロ の しゃしん みて', 'きて')],
+    scene: [s('Ken', 'はやく！でんしゃ、きた！', 'Hurry! The train’s here!'), s('You', 'まって！きっぷがない！', 'Wait! I can’t find my ticket!'), s('Ken', 'えーっ！', 'What?!'), s('You', 'あっ、あった！いまいく！', 'Oh, found it! I’m coming!'), s('Ken', 'ちょっとまって。みて。', 'Hang on. Look.'), s('You', 'えっ、とうきょう？きょうとは？', 'Huh, Tokyo? What about Kyoto?')],
+  },
+  {
+    title: 'Where’s Kuro?', can: 'You read a manga page in Japanese.', key: 'みつけた！', jpTitle: 'クロがいない！',
+    words: [
+      w('いない', '', 'isn’t here (people, animals)', 0, 'だれもいない。', 'Nobody’s here.', 'The casual いません.'),
+      w('こえ', '声', 'voice', 1, 'こえがする。', 'I hear a voice.'),
+      w('かばん', '鞄', 'bag', 0, 'わたしのかばんだよ。', 'That’s my bag.'),
+      w('なか', '中', 'inside', 1, 'かばんのなかだよ。', 'It’s in the bag.'),
+      w('みつけた', '見つけた', 'found it!', 0, 'あっ、みつけた！', 'Oh, found it!'),
+    ],
+    note: { mark: 'ドキドキ', title: 'How to read a manga page', jp: 'ドキドキする。', hit: 'ドキドキ', en: 'My heart’s pounding.', ru: null,
+      text: ['Start at the top right. Go right to left, then down a row. Inside a bubble, read top to bottom, then left.', 'Big katakana in the picture is sound: ドキドキ is a pounding heart, ガサガサ is rustling, and シーン is total silence.'] },
+    build: [b('Kuro isn’t here.', 'クロ が いない', 'ない'), b('It’s in the bag.', 'かばん の なか だ よ', 'が'), b('Kuro ate it all.', 'クロ が ぜんぶ たべた', 'たべない')],
+    scene: [s('Mika', 'クロがいない！', 'Kuro’s gone!'), s('You', 'えっ、そと？', 'Huh? Is he outside?'), s('Mika', 'ううん、そとにもいない。', 'No, he’s not outside either.'), s('You', 'クロ！どこ？', 'Kuro! Where are you?'), s('You', 'まって。ねこのこえがする。', 'Wait. I hear a cat.'), s('Mika', 'かばんのなか…？', 'Inside the bag…?'), s('You', 'みつけた！', 'Found him!'), s('Mika', 'また、わたしのおにぎり！', 'My rice ball, again!'), s('You', 'ぜんぶたべた…', 'He ate the whole thing…'), s('Kuro', 'おいしかった。', 'That was delicious.')],
+    // Panels in reading order. Two halves share a row, the first one on the right. Each bubble is [line, line breaks, position].
+    comic: [
+      { wide: true, bubbles: [[0, 'クロが\nいない！', 'right:7%;top:9%']] },
+      { bubbles: [[1, 'えっ、\nそと？', 'left:7%;top:7%']] }, { bubbles: [[2, 'ううん、\nそとにも\nいない。', 'right:6%;top:6%']] },
+      { wide: true, bubbles: [[3, 'クロ！\nどこ？', 'left:9%;top:10%']] },
+      { bubbles: [[4, 'まって。\nねこの\nこえがする。', 'left:4%;top:4%']] }, { bubbles: [[5, 'かばんの\nなか…？', 'right:7%;top:6%']] },
+      { wide: true, bubbles: [[6, 'みつけた！', 'right:7%;top:10%']] },
+      { bubbles: [[7, 'また、\nわたしの\nおにぎり！', 'left:4%;top:4%']] }, { bubbles: [[8, 'ぜんぶ\nたべた…', 'right:7%;top:6%']] },
+      { wide: true, bubbles: [[9, 'おいし\nかった。', 'left:10%;top:12%']] },
+    ],
+  },
+  {
+    title: 'Talking with Mika', can: 'You had a conversation in Japanese.', key: 'また、いっしょにはなそうね！', jpTitle: 'ミカとはなす',
+    words: [],
+    note: { mark: 'えっと…', title: 'When you need a second', jp: 'えっと…もういちど、おねがいします。', hit: 'もういちど', en: 'Um… one more time, please.', ru: null,
+      text: ['えっと… buys you time, like “um” or ну. もういちど is “one more time.”', 'With a friend, say もういちどいって. いって can also mean “say it.”', 'Next you’ll talk with Mika. She says something, you choose your answer.'] },
+    build: [b('I want to go to Kyoto together sometime.', 'こんど いっしょに きょうと に いきたい', 'いった', 'いっしょに こんど きょうと に いきたい', 'こんど きょうと に いっしょに いきたい'), b('I watched a cat movie yesterday.', 'きのう ねこ の えいが を みた', 'みる', 'ねこ の えいが を きのう みた'), b('There’s no money in the bag.', 'かばん の なか に おかね が ない', 'いない', 'おかね が かばん の なか に ない')],
+    chat: talk, scene: path(talk),
+  },
 ];
+// Four weeks. The last one runs to day 30.
+export const weekOf = (day) => Math.min(3, Math.floor(day / 7));
+export const weekCount = weekOf(lessons.length - 1) + 1;
 
 // Two voices per scene. The main voice plays Mika and other women, and your lines go to whichever voice they don't have.
 export const second = 'puck';
@@ -296,7 +457,6 @@ export const sceneVoice = (lesson, who) => {
 export const extras = [
   w('ホテル', '', 'hotel', 1, 'ホテルはどこですか。', 'Where is the hotel?'),
   w('パン', '', 'bread', 1, 'パンです。', 'It’s bread.'),
-  w('きょう', '今日', 'today', 1, 'きょうです。', 'It’s today.'),
   w('あめ', '雨', 'rain', 1, 'きょうはあめです。', 'It’s raining today.'),
   w('かさ', '傘', 'umbrella', 1, 'かさ、どうぞ。', 'Here, take an umbrella.'),
   w('ほん', '本', 'book', 1, 'にほんごのほんです。', 'It’s a Japanese book.'),
@@ -315,10 +475,29 @@ export const extras = [
   w('たかい', '高い', 'expensive, high', 2, 'とてもたかいです。', 'It’s very expensive.'),
   w('やすい', '安い', 'cheap', 2, 'やすいですね！', 'That’s cheap!'),
   w('あつい', '暑い', 'hot (weather)', 2, 'きょうはあついです。', 'It’s hot today.'),
-  w('さむい', '寒い', 'cold (weather)', 2, 'そとはさむいです。', 'It’s cold outside.'),
   w('あたらしい', '新しい', 'new', 4, 'あたらしいみせです。', 'It’s a new shop.'),
   w('じかん', '時間', 'time', 0, 'じかんがありません。', 'There’s no time.'),
   w('がっこう', '学校', 'school', 0, 'がっこうにいきます。', 'I’m going to school.'),
   w('しごと', '仕事', 'work', 0, 'しごとがあります。', 'I have work.'),
   w('てんき', '天気', 'weather', 1, 'いいてんきですね。', 'Nice weather, isn’t it?'),
+  w('へや', '部屋', 'room', 2, 'おおきいへやですね。', 'That’s a big room.'),
+  w('ひと', '人', 'person', 0, 'いいひとです。', 'They’re a good person.'),
+  w('かぞく', '家族', 'family', 1, 'かぞくがいます。', 'I have a family.'),
+  w('せんせい', '先生', 'teacher', 3, 'せんせいはどこですか。', 'Where’s the teacher?'),
+  w('げんき', '元気', 'well, full of energy', 1, 'げんき？', 'How’ve you been?'),
+  w('ゆき', '雪', 'snow', 2, 'ゆきだ！', 'It’s snowing!'),
+  w('なつ', '夏', 'summer', 2, 'なつがすきです。', 'I like summer.'),
+  w('ふゆ', '冬', 'winter', 2, 'ふゆはさむいです。', 'Winter is cold.'),
+  w('まち', '町', 'town', 2, 'いいまちですね。', 'It’s a nice town.'),
+  w('みち', '道', 'road, way', 0, 'みちがわからない。', 'I don’t know the way.'),
+  w('くつ', '靴', 'shoes', 2, 'くつをかいます。', 'I’ll buy shoes.'),
+  w('ふく', '服', 'clothes', 2, 'かわいいふくですね。', 'Those are cute clothes.'),
+  w('えいご', '英語', 'English', 0, 'えいごのメニュー、ありますか。', 'Do you have a menu in English?'),
+  w('びょういん', '病院', 'hospital', 0, 'びょういんはどこですか。', 'Where’s the hospital?'),
+  w('くすり', '薬', 'medicine', 0, 'くすりをのみます。', 'I’ll take my medicine.'),
+  w('はやい', '早い', 'early, fast', 2, 'はやいですね！', 'You’re early!'),
+  w('とおい', '遠い', 'far', 0, 'とおいですか。', 'Is it far?'),
+  w('ちかい', '近い', 'near', 2, 'えきはちかいです。', 'The station is close.'),
+  w('いそがしい', '忙しい', 'busy', 4, 'きょうはいそがしい。', 'I’m busy today.'),
+  w('むずかしい', '難しい', 'difficult', 4, 'にほんごはむずかしい。', 'Japanese is hard.'),
 ];

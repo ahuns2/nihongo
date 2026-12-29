@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { lessons, extras, sceneVoice } from '../js/lessons.js';
+import { lessons, extras, sceneVoice, chatLines } from '../js/lessons.js';
 import { beats, sets, toKatakana } from '../js/kana.js';
 import { numbers, bigNumbers, prices } from '../js/numbers.js';
 
@@ -20,17 +20,28 @@ const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 
 export const yomigana = (kana, accent) => '^' + beats(kana).map((b, i) => b + (i + 1 === accent ? '!' : '')).join('');
 
 // Listening pairs that aren't lesson words. きて is the て form of くる, accent 1.
-const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0, ゆき: 2, ゆうき: 1, さか: 2, さっか: 0, ちず: 1, チーズ: 1 };
+const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0, ゆき: 2, ゆうき: 1, さか: 2, さっか: 0, ちず: 1, チーズ: 1, いた: 0, した: 0, しった: 0, きた: 1, きった: 1, きいて: 0, いて: 0, いって: 0, まて: 1 };
 
 // Words written with は but said “wa”. A reading is taken literally, so these need the sound spelled out.
 export const spoken = { こんにちは: 'こんにちわ', こんばんは: 'こんばんわ', ヲ: 'オ' };
 // Spelled-out readings say every vowel in full, but in ます, すき and ふくろ the u nearly disappears. These go as normal text.
-export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。' };
+export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。', ふく: '服。', くすり: '薬。', ちかい: '近い。', くつ: '靴。', ひと: 'ひと。', ううん: 'ううん。' /* then tools/make-uun.py */, おなかすいた: 'お腹すいた。' };
 
 // Sentences where plain kana can be misread, like ふくろはいりますか as “hairimasu”. Google gets the kanji instead.
 export const sent = {
   'おはしはいりますか。': 'お箸は要りますか。', 'ふくろはいりますか。': '袋は要りますか。', 'ふくろはいりません。': '袋は要りません。', 'レシートはいりますか。': 'レシートは要りますか。', 'レシートはいりません。': 'レシートは要りません。',
   'アニメはおもしろいです。': 'アニメは面白いです。', 'ねこのなまえはクロです。': '猫の名前はクロです。', 'ケーキはおいしいです。': 'ケーキは美味しいです。', 'きっぷはどこでかいますか。': '切符はどこで買いますか。', 'きょうはあめです。': '今日は雨です。', 'にくはたべません。': '肉は食べません。',
+  'あしたはちょっと…': 'あしたは、ちょっと…', 'わたしはいかない。': '私は行かない。', 'にほんごはたのしい。': '日本語は楽しい。', 'せんせいはどこですか。': '先生はどこですか。',
+  'ふゆはさむいです。': '冬は寒いです。', 'びょういんはどこですか。': '病院はどこですか。', 'えきはちかいです。': '駅は近いです。', 'きょうはいそがしい。': '今日は忙しい。',
+  'にほんごはむずかしい。': '日本語は難しい。', 'きょうはいかない。': '今日は行かない。', 'ジュースはのまない。': 'ジュースは飲まない。', 'えいがはたのしかった。': '映画は楽しかった。',
+  'クロはねこだよ。': 'クロは猫だよ。', 'えっ、とうきょう？きょうとは？': 'えっ、東京？京都は？', 'きのう、きょうといった？': '昨日、京都行った？', 'うん、いった！たのしかった！': 'うん、行った！楽しかった！',
+  'ううん、いった。': 'ううん、行った。', 'えっ、もういった？': 'えっ、もう行った？', 'うみにいった。': '海に行った。', 'きのうとうきょうにいった。': '昨日東京に行った。',
+  'あしたきょうといく？': 'あした京都行く？', 'あした、きょうとにいく！': 'あした、京都に行く！', 'あしたきょうとにいく。': 'あした京都に行く。', 'きのうねこのえいがをみた。': '昨日猫の映画を見た。',
+  'きのう、えいがみた！': '昨日、映画見た！', 'えいがみた。': '映画見た。', 'みた。でも、またねこだった…': '見た。でも、また猫だった…', 'みて、みて！クロのしゃしん！': '見て、見て！クロの写真！',
+  'きのうなにたべた？': '昨日、何食べた？', 'おかねがない…': 'お金がない…', 'クロもすきだよ、おにぎり。': 'クロも好きだよ、おにぎり。', 'かばんのなかにおかねがない。': 'かばんの中にお金がない。',
+  'こんどいっしょにきょうとにいきたい。': '今度一緒に京都に行きたい。', 'すぐえきにきて。': 'すぐ駅に来て。', 'きょうさむいね。': '今日寒いね。', 'なんのえいが？': 'なんの映画？', 'ちょっときて。': 'ちょっと来て。',
+  'いえでえいがをみる。': 'いえで映画を見る。', 'えいがもみた？': '映画も見た？', 'クロにあいたい。': 'クロに会いたい。', 'ともだちにあいたい。': '友達に会いたい。',
+  'いいね！わたしもみたい！': 'いいね！私も見たい！', 'みちがわからない。': '道がわからない。',
   '600円': 'ろっぴゃくえん', '3000円': 'さんぜんえん',
 };
 
@@ -43,9 +54,10 @@ export function script(name = 'サム') {
     if (old && accent !== undefined && old.accent !== undefined && old.accent !== accent) throw new Error(`${t} is needed with two different pitches`);
     lines.set(key, { key, text: t, reading: reading ?? spoken[t] ?? t, accent: accent ?? old?.accent, voice });
   };
-  for (const w of [...lessons.flatMap((l) => l.words), ...extras]) { add(w.kana, w.accent); add(w.ex); }
+  for (const w of [...lessons.flatMap((l) => l.words), ...extras]) { add(w.kana, w.accent ?? undefined); add(w.ex); }
   for (const l of lessons) {
     add(l.note?.jp); l.scene.forEach((x) => add(x.jp, undefined, sceneVoice(l, x.who)));
+    chatLines(l).forEach((x) => add(x.jp, undefined, sceneVoice(l, x.who)));
     l.build?.forEach((x) => add(x.jp));
     for (const p of l.ear ?? []) {
       if (Array.isArray(p[0])) p.forEach(([clip, kana, accent]) => add(clip, accent, null, kana));

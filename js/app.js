@@ -1,9 +1,9 @@
 import * as core from './core.js';
-import { lessons, extras, sceneVoice } from './lessons.js';
+import { lessons, extras, sceneVoice, weekOf } from './lessons.js';
 import { sets, romaji, choices, hint, pitch, toKatakana } from './kana.js';
 import { numbers, bigNumbers, prices, show as figure, priceChoices } from './numbers.js';
 import * as audio from './audio.js';
-import { illustration } from './art.js';
+import { illustration, panel } from './art.js';
 import { h, icon, ja, marked } from './ui.js';
 
 const app = document.getElementById('app');
@@ -49,21 +49,22 @@ function today() {
       lesson.numbers && ['Numbers and prices', 2],
       lesson.ear && lesson.build && [Array.isArray(lesson.ear[0][0]) ? 'Hear the pitch' : 'Ear training', 1],
       lesson.build && ['Build a few sentences', lesson.build.length > 3 ? 2 : 1],
-      [lesson.ear && !lesson.build ? 'Ear training and the scene' : 'Read the scene', lesson.build && fresh ? 1 : 2],
+      [lesson.comic ? 'Read a manga page' : lesson.chat ? 'Talk with Mika' : lesson.ear && !lesson.build ? 'Ear training and the scene' : 'Read the scene', lesson.build && fresh && !lesson.comic ? 1 : 2],
     ].filter(Boolean);
     main.append(h('h1', {}, lesson.title), h('p.sub', { style: 'margin:6px 0 8px' }, `${weekday}’s session, about ${parts.reduce((n, x) => n + x[1], 0)} minutes`),
       h('div.rows', {}, parts.map(([label, m]) => row(label, m + ' min'))),
       h('div.gap', {}, button(state.stepDay === core.dayKey() && state.step > 0 ? 'Continue' : 'Start', () => session())));
   } else {
-    main.append(h('h1', {}, doneToday ? 'Done for today' : `Week ${lessons.length / 7} is finished`),
-      h('p.sub', { style: 'margin:6px 0 14px' }, doneToday ? tomorrowText() : `Your reviews keep coming back here until week ${lessons.length / 7 + 1} is added.`),
-      reviews.length ? button(`Review ${plural(reviews.length, 'item')}`, () => reviewOnly()) : '');
+    main.append(h('h1', {}, doneToday ? 'Done for today' : 'You finished all 30 days'),
+      h('p.sub', { style: 'margin:6px 0 14px' }, doneToday ? tomorrowText() : reviews.length ? 'Your reviews keep coming, a little further apart each time.' : 'Nothing to review today. A few new words will keep things moving.'),
+      reviews.length ? button(`Review ${plural(reviews.length, 'item')}`, () => reviewOnly()) : !doneToday && core.nextWords(state, 1).length ? button('Learn 5 new words', () => learnExtras(5)) : '');
   }
   main.append(h('h2', {}, 'If you have longer'), h('div.rows', {},
     state.results.recordedBytes ? null : row('Test recording on this phone', '1 min', recordingTest),
     doneToday && lessons[state.day] ? row(['Start the next lesson', h('span.sub.small', { style: 'display:block' }, lessons[state.day].title)], '', () => session()) : null,
+    ...lessons.map((l, i) => (l.chat && i < state.day ? row('Talk with Mika again', '2 min', () => scene(i, { exit: today })) : null)),
     row('Practice hiragana and katakana', '', () => kanaScreen(state.day >= 3 ? 'katakana' : 'hiragana', 'push')),
-    core.nextWords(state, 1).length ? row('Learn 5 more words', extraCost(5), () => learnExtras(5)) : null,
+    (lesson || doneToday || reviews.length) && core.nextWords(state, 1).length ? row('Learn 5 more words', extraCost(5), () => learnExtras(5)) : null,
     lessons.findIndex((l) => l.numbers) < state.day ? row('Practice numbers and prices', '2 min', () => { const f = flow(1, today); numberChart((i, l, m, b) => f.draw(0, i, l, m, b), today); }) : null,
     row('Practice speaking', 'Any time', speaking)));
   show(h('div.screen.tabbed', {}, main, tabs('today')));
@@ -75,7 +76,7 @@ function read() {
   const open = Math.min(state.day + 1, lessons.length);
   show(h('div.screen.tabbed', {}, h('main', {}, h('h1', {}, 'Read'), h('p.sub.gap', {}, 'Scenes open up as you reach them.'),
     // The week you're in comes first.
-    [...Array(Math.ceil(open / 7)).keys()].reverse().map((week) => [h('h2', {}, `Week ${week + 1}`), h('div.rows', {}, lessons.slice(week * 7, Math.min(open, week * 7 + 7)).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => scene(week * 7 + i, { exit: read }))))])), tabs('read')));
+    [...Array(weekOf(open - 1) + 1).keys()].reverse().map((week) => [h('h2', {}, `Week ${week + 1}`), h('div.rows', {}, lessons.slice(0, open).filter((_, i) => weekOf(i) === week).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => scene(week * 7 + i, { exit: read }))))])), tabs('read')));
 }
 
 function words() {
@@ -430,8 +431,60 @@ function note(n, at, finish, nextLabel) {
   h('footer', {}, button(nextLabel, finish)));
 }
 
+// A manga page: panels run right to left, and the text in the bubbles runs top to bottom.
+function comic(day, { exit, finish }) {
+  const lesson = lessons[day], help = h('p.sub', { role: 'status' }, 'Tap a bubble to hear it. Start at the top right.');
+  const page = h('div.comic', { lang: 'ja' }, lesson.comic.map((c, n) => h('div.panel' + (c.wide ? '.wide' : ''), {}, h('div', { html: panel(n), 'aria-hidden': 'true' }), c.bubbles.map(([i, text, at]) => {
+    const l = lesson.scene[i];
+    return h('button.balloon', { style: at, 'aria-label': l.jp, onclick: (e) => {
+      page.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on');
+      help.replaceChildren(h('b', {}, l.who === 'You' ? 'You: ' : l.who + ': '), l.en); audio.say(l.jp, { voice: sceneVoice(lesson, l.who) });
+    } }, text);
+  }))));
+  show(h('div.screen', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('span', { style: 'flex:1' }), speedToggle()),
+    h('main', {}, h('h1', { style: 'font-size:26px;margin-bottom:12px' }, lesson.title), page), h('footer', {}, h('div.caption', {}, help), button(finish ? 'Finish' : 'Close', finish ?? exit))), finish ? '' : 'up');
+}
+
+// Mika speaks and you choose what to say. An answer that doesn't fit gets a puzzled reply and another try.
+function chat(day, { exit, finish }) {
+  const lesson = lessons[day], { turns, end } = lesson.chat, list = h('div.lines'), foot = h('footer');
+  let meanings = false;
+  // Keep the newest bubble just above the answers.
+  const follow = () => requestAnimationFrame(() => list.lastChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }));
+  const speak = (l) => audio.say(l.jp, { voice: sceneVoice(lesson, l.who) });
+  const add = (l) => {
+    const small = h('small', { hidden: true }, l.en);
+    const b = h('button.bubble' + (l.who === 'You' ? '.you' : ''), { 'aria-expanded': 'false', onclick: () => { small.hidden = !small.hidden; b.setAttribute('aria-expanded', String(!small.hidden)); if (!small.hidden) speak(l); } }, h('span.who', {}, l.who), ja('span.jp', l.jp), small);
+    list.append(b);
+    follow();
+    return speak(l);
+  };
+  const close = () => foot.replaceChildren(h('div.pair', {}, button('Talk again', () => { list.replaceChildren(); turn(0); }, 'grey'), button(finish ? 'Finish' : 'Close', finish ?? exit)));
+  const turn = (i) => {
+    const q = turns[i], wrong = new Set();
+    if (!q) { close(); return add(end); }
+    const options = q.replies.map((r) => [Math.random(), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const draw = () => { foot.replaceChildren(h('div.hint', {}, h('p.sub.small', {}, wrong.size ? 'That didn’t fit. Try another.' : 'Say your answer out loud, then tap it.'), h('button.pill' + (meanings ? '.sel' : ''), { 'aria-pressed': String(meanings), onclick: () => { meanings = !meanings; draw(); } }, 'Meanings')),
+      h('div.replies', {}, options.map((r) => { const b = h('button.reply', { onclick: () => pick(r) }, ja('span.jp', r.jp), meanings ? h('small', {}, r.en) : null); b.disabled = wrong.has(r); return b; }))); follow(); };
+    const pick = async (r) => {
+      foot.replaceChildren(h('div.waiting', { 'aria-hidden': 'true' }));
+      await add({ who: 'You', jp: r.jp, en: r.en });
+      if (!list.isConnected) return;
+      await add(r.back);
+      if (!list.isConnected) return;
+      if (r.off) { wrong.add(r); draw(); } else turn(i + 1);
+    };
+    draw(); add(q);
+  };
+  show(h('div.screen', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('span', { style: 'flex:1' }), speedToggle()),
+    h('main', {}, h('h1', { style: 'font-size:26px' }, lesson.title), h('p.sub.small', { style: 'margin-top:4px' }, 'Tap a bubble to hear it again and see what it means.'), list), foot), finish ? '' : 'up');
+  turn(0);
+}
+
 function scene(day, { exit, finish }) {
   const lesson = lessons[day];
+  if (lesson.comic) return comic(day, { exit, finish });
+  if (lesson.chat) return chat(day, { exit, finish });
   let open = -1;
   const list = h('div.lines'), foot = h('footer');
   const bubble = (l, i, extra = '') => h('button.bubble' + (l.who === 'You' ? '.you' : '') + extra, { onclick: () => { open = open === i ? -1 : i; draw(); if (open === i) audio.say(fill(l.jp), { voice: sceneVoice(lesson, l.who) }); }, 'aria-expanded': String(open === i) }, h('span.who', {}, l.who), ja('span.jp', fill(l.jp)), open === i ? h('small', {}, fill(l.en)) : null);
@@ -542,6 +595,7 @@ async function recordingTest() {
     h('h2', {}, 'Send me the results'), report, h('div', { style: 'margin-top:8px' }, button('Copy results', async (e) => { try { await navigator.clipboard.writeText(report.value); e.target.textContent = 'Copied'; } catch { report.select(); e.target.textContent = 'Select the text above and copy it'; } }, 'grey')))), 'push');
 }
 
+audio.hasClips(); // load the clip list now, so the first tap plays right away
 today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app.querySelector('.withart') && app.querySelector('nav')) today(); });
 // Pick up a new version as soon as it's ready, but never in the middle of a session.

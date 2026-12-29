@@ -26,6 +26,7 @@ for l,x in zip(lines,wavs):
         c=np.array(c);d=-np.diff(c);A=l.get('accent');info=' '.join('%.1f'%v for v in c)
         if A in(0,n) or l['text'].endswith('ます'): ok=not np.nanmax(d)>3.5
         else: ok=not np.all(np.isnan(d)) and np.nanmax(d)>1.5 and np.nanargmax(d)+1 in(A,A+1)
+        if not ok and A==1 and n==3 and l['reading'][1] in 'っッ': ok=c[0]-c[2]>1.5 # nothing to measure in the silent beat
         bad='' if ok else 'PITCH'
     out.append((l['key']+('' if l['reading']==l['text'].replace('。','。') else '('+l['reading']+')'),l.get('accent'),round(len(x)/16000,2),heard,info,bad))
 kana=[o for o in out if len(beat(o[0]))==1]

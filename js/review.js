@@ -1,5 +1,5 @@
 // A page for a Japanese-speaking friend to check the lessons. Notes stay on their device until they send them.
-import { lessons, sceneVoice } from './lessons.js';
+import { lessons, sceneVoice, weekOf, weekCount, chatLines } from './lessons.js';
 import { illustration } from './art.js';
 import { h, ja } from './ui.js';
 
@@ -36,20 +36,22 @@ function line(day, text, en, who, voice) {
   return [row, box];
 }
 function show(week) {
-  const weeks = Math.ceil(lessons.length / 7);
   page.replaceChildren(
     h('h1', {}, 'Does this sound natural?'),
     h('div.intro', {}, h('p', {}, 'These are short scenes from an app that teaches beginner Japanese. Tap a line to hear it. If something sounds off, mark it and write what you’d say.'),
       h('p', {}, 'Simple is fine, and so is all the hiragana. Wrong or strange isn’t, in the words or in the voice.'),
       ja('p', '不自然なところがあれば「Sounds off」を押して、教えてください。日本語で書いても大丈夫です。')),
-    h('div.weeks', {}, Array.from({ length: weeks }, (_, i) => h('button', { 'aria-pressed': String(i === week), onclick: () => { show(i); } }, `Week ${i + 1}`))),
-    ...lessons.slice(week * 7, week * 7 + 7).map((l, i) => {
-      const day = week * 7 + i + 1, seen = new Set(l.scene.map((x) => x.jp));
+    h('div.weeks', {}, Array.from({ length: weekCount }, (_, i) => h('button', { 'aria-pressed': String(i === week), onclick: () => { show(i); } }, `Week ${i + 1}`))),
+    ...lessons.map((l, i) => {
+      if (weekOf(i) !== week) return null;
+      const day = i + 1, seen = new Set(l.scene.map((x) => x.jp));
+      const replies = chatLines(l).filter((x) => !seen.has(x.jp) && seen.add(x.jp));
       const more = [...l.words.map((w) => [w.ex, w.exEn]), ...(l.build ?? []).map((x) => [x.jp, x.en])].filter(([jp]) => !seen.has(jp) && seen.add(jp));
       return h('section', {}, h('div', { html: illustration(day - 1, l.title) }), h('h2', {}, `Day ${day}. ${l.title}`),
         l.scene.map((x) => line(day, x.jp, x.en, x.who === 'You' ? 'Learner' : x.who, sceneVoice(l, x.who))),
+        replies.length ? [h('p.en', { style: 'margin-top:18px' }, 'Other answers the learner can choose. Some are wrong on purpose, and Mika says so.'), replies.map((x) => line(day, x.jp, x.en, x.who === 'You' ? 'Learner' : x.who, sceneVoice(l, x.who)))] : null,
         more.length ? h('details', {}, h('summary', {}, `${more.length} more sentences, if you have time`), more.map(([jp, en]) => line(day, jp, en))) : null);
-    }));
+    }).filter(Boolean));
 }
 document.getElementById('send').onclick = async () => {
   const list = Object.entries(notes).map(([id, note]) => `${id}\n→ ${note.trim() || '(sounds off)'}`);
@@ -63,6 +65,6 @@ document.getElementById('send').onclick = async () => {
   }
 };
 // Opens on the week in the link (?week=2), then on the week they've already marked, then on the newest.
-const weeks = Math.ceil(lessons.length / 7), asked = Number(new URLSearchParams(location.search).get('week')), marked = Math.max(0, ...Object.keys(notes).map((id) => Math.ceil((parseInt(id.slice(4), 10) || 0) / 7)));
-show(Math.min(weeks, Math.max(1, asked || marked || weeks)) - 1);
+const asked = Number(new URLSearchParams(location.search).get('week')), marked = Math.max(0, ...Object.keys(notes).map((id) => weekOf((parseInt(id.slice(4), 10) || 1) - 1) + 1));
+show(Math.min(weekCount, Math.max(1, asked || marked || weekCount)) - 1);
 count();
