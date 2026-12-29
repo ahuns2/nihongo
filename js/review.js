@@ -1,0 +1,66 @@
+// A page for a Japanese-speaking friend to check the lessons. Notes stay on their device until they send them.
+import { lessons, sceneVoice } from './lessons.js';
+import { illustration } from './art.js';
+import { h, ja } from './ui.js';
+
+const KEY = 'nihongo-review', page = document.getElementById('page'), status = document.getElementById('status');
+const fill = (text) => text.replaceAll('{me}', 'サム');
+const clips = fetch('audio/manifest.json').then((r) => r.json()).catch(() => ({}));
+let notes = {};
+try { notes = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* start empty */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(notes)); } catch { /* private browsing */ } count(); };
+const count = () => { const n = Object.keys(notes).length; status.textContent = n ? `${n} ${n === 1 ? 'line' : 'lines'} marked` : 'Nothing marked yet'; };
+
+const player = new Audio();
+let playing = null;
+async function play(row, key, text) {
+  playing?.classList.remove('playing');
+  const all = await clips, file = all[key] ?? all[text];
+  if (!file) return;
+  playing = row; row.classList.add('playing');
+  player.src = 'audio/' + file; player.onended = () => row.classList.remove('playing');
+  player.play().catch(() => row.classList.remove('playing'));
+}
+function line(day, text, en, who, voice) {
+  const jp = fill(text), id = `Day ${day}${who ? `, ${who}` : ''}: ${jp}`, box = h('div');
+  const flag = h('button.flag', { onclick: () => { if (id in notes) delete notes[id]; else notes[id] = ''; save(); draw(); box.querySelector('textarea')?.focus(); } }, 'Sounds off');
+  const row = h('div.line', {}, h('button', { 'aria-label': `Play: ${jp}`, onclick: () => play(row, voice ? `${voice}|${jp}` : jp, jp) }, who ? h('span.who', {}, who) : null, ja('span.jp', jp), h('span.en', {}, fill(en))), flag);
+  const draw = () => {
+    const on = id in notes;
+    flag.setAttribute('aria-pressed', String(on));
+    const area = on ? h('textarea', { 'aria-label': `What would you say instead of ${jp}`, placeholder: 'What would you say instead?', oninput: (e) => { notes[id] = e.target.value; save(); } }) : null;
+    if (area) area.value = notes[id];
+    box.replaceChildren(...(area ? [area] : []));
+  };
+  draw();
+  return [row, box];
+}
+function show(week) {
+  const weeks = Math.ceil(lessons.length / 7);
+  page.replaceChildren(
+    h('h1', {}, 'Does this sound natural?'),
+    h('div.intro', {}, h('p', {}, 'These are short scenes from an app that teaches beginner Japanese. Tap a line to hear it. If something sounds off, mark it and write what you’d say.'),
+      h('p', {}, 'Simple is fine, and so is all the hiragana. Wrong or strange isn’t, in the words or in the voice.'),
+      ja('p', '不自然なところがあれば「Sounds off」を押して、教えてください。日本語で書いても大丈夫です。')),
+    h('div.weeks', {}, Array.from({ length: weeks }, (_, i) => h('button', { 'aria-pressed': String(i === week), onclick: () => { show(i); } }, `Week ${i + 1}`))),
+    ...lessons.slice(week * 7, week * 7 + 7).map((l, i) => {
+      const day = week * 7 + i + 1, seen = new Set(l.scene.map((x) => x.jp));
+      const more = [...l.words.map((w) => [w.ex, w.exEn]), ...(l.build ?? []).map((x) => [x.jp, x.en])].filter(([jp]) => !seen.has(jp) && seen.add(jp));
+      return h('section', {}, h('div', { html: illustration(day - 1, l.title) }), h('h2', {}, `Day ${day}. ${l.title}`),
+        l.scene.map((x) => line(day, x.jp, x.en, x.who === 'You' ? 'Learner' : x.who, sceneVoice(l, x.who))),
+        more.length ? h('details', {}, h('summary', {}, `${more.length} more sentences, if you have time`), more.map(([jp, en]) => line(day, jp, en))) : null);
+    }));
+}
+document.getElementById('send').onclick = async () => {
+  const list = Object.entries(notes).map(([id, note]) => `${id}\n→ ${note.trim() || '(sounds off)'}`);
+  const text = list.length ? `Notes on the Japanese scenes\n\n${list.join('\n\n')}` : 'I read the Japanese scenes and nothing sounded off.';
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); status.textContent = 'Copied. Paste it into a message.'; }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    try { await navigator.clipboard.writeText(text); status.textContent = 'Copied. Paste it into a message.'; } catch { status.textContent = 'That didn’t work. A screenshot is fine too.'; }
+  }
+};
+show(Math.ceil(lessons.length / 7) - 1);
+count();
