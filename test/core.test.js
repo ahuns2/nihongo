@@ -51,3 +51,9 @@ test('extra words skip what you have', () => {
   assert.equal(first[0].kana, 'すみません'); core.markKnown(s, first[0].id);
   assert.notEqual(core.nextWords(s, 5)[0].id, first[0].id);
 });
+test('kana practice puts the ones you miss first', () => {
+  const s = core.blank(); core.markKana(s, 'ぬ', false); core.markKana(s, 'め', false);
+  assert.deepEqual(new Set(core.practiceKana(s, sets.hiragana, 10).slice(0, 2)), new Set(['ぬ', 'め']));
+  core.markKana(s, 'ぬ', true); core.markKana(s, 'ぬ', true); assert.equal(s.weak['ぬ'], undefined);
+  assert.equal(new Set(core.practiceKana(s, sets.hiragana, 99)).size, 46);
+});

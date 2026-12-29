@@ -5,7 +5,7 @@ import { lessons, extras } from './lessons.js';
 const KEY = 'nihongo';
 export const REVIEW_CAP = 40;
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true, enable_short_term: false });
-export const blank = () => ({ v: 1, day: 0, lastDone: '', step: 0, stepDay: '', cards: {}, words: {}, known: {}, missed: [], settings: { name: 'サム', perDay: 5, sound: true }, results: {} });
+export const blank = () => ({ v: 1, day: 0, lastDone: '', step: 0, stepDay: '', cards: {}, words: {}, known: {}, weak: {}, settings: { name: 'サム', perDay: 5, sound: true, relaxed: false }, results: {} });
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 export const startOfDay = (offset = 0, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
@@ -48,6 +48,15 @@ export const minutes = (keys) => Math.max(1, Math.round(keys.reduce((n, k) => n 
 export function nextWords(state, n) {
   const upcoming = lessons.slice(state.day + (state.lastDone === dayKey() ? 0 : 1)).flatMap((l) => l.words);
   return [...upcoming, ...extras].filter((w) => !state.cards['w:' + w.id] && !state.known[w.id]).slice(0, n);
+}
+// Characters you've missed lately. A miss adds two, each right answer takes one away.
+export function markKana(state, k, right) {
+  const n = Math.min(4, Math.max(0, (state.weak[k] ?? 0) + (right ? -1 : 2)));
+  if (n) state.weak[k] = n; else delete state.weak[k];
+}
+export function practiceKana(state, pool, n, random = Math.random) {
+  const rank = (k) => (state.weak[k] ? -state.weak[k] : state.cards['k:' + k] ? 1 : 0);
+  return pool.map((k) => [rank(k) + random() * 0.9, k]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
 }
 export function finishLesson(state, now = new Date()) {
   if (state.day < lessons.length) state.day += 1;

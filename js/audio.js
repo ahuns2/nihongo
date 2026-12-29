@@ -13,6 +13,11 @@ export const japaneseVoice = () => {
   return ja.find((v) => /premium|enhanced/i.test(v.name + v.voiceURI)) ?? ja.find((v) => /kyoko|o-ren/i.test(v.name)) ?? ja[0] ?? null;
 };
 
+// 'normal' and 'relaxed' are the everyday speeds. 'slow' is the snail button.
+const rates = { normal: { voice: 0.9, clip: 1 }, relaxed: { voice: 0.68, clip: 0.84 }, slow: { voice: 0.5, clip: 0.68 } };
+let everyday = 'normal';
+export const setRelaxed = (on) => { everyday = on ? 'relaxed' : 'normal'; };
+
 export function stop() { stopCurrent(); stopCurrent = () => {}; globalThis.speechSynthesis?.cancel(); }
 
 function playUrl(url, rate = 1) {
@@ -21,7 +26,7 @@ function playUrl(url, rate = 1) {
     const finish = (ok) => { current.onended = current.onerror = null; done(ok); };
     current.src = url; current.playbackRate = rate; current.preservesPitch = true;
     current.onended = () => finish(true); current.onerror = () => finish(false);
-    stopCurrent = () => { current.pause(); finish(false); };
+    stopCurrent = () => { current.pause(); finish('interrupted'); };
     current.play().catch(() => finish(false));
   });
 }
@@ -35,16 +40,17 @@ function speak(text, rate) {
     const timer = setTimeout(() => finish(true), 2500 + text.length * 450 / rate);
     const finish = (ok) => { clearTimeout(timer); done(ok); };
     u.onend = () => finish(true); u.onerror = () => finish(false);
-    stopCurrent = () => finish(false);
+    stopCurrent = () => finish('interrupted');
     speechSynthesis.speak(u);
   });
 }
 // Resolves true once played, false if there was nothing to play it with.
 export async function say(text, { slow = false } = {}) {
   stop(); session('playback');
+  const rate = rates[slow ? 'slow' : everyday];
   const file = (await loadClips())[text];
-  if (file && await playUrl('audio/' + file, slow ? 0.72 : 1)) return true;
-  return speak(text, slow ? 0.55 : 0.9);
+  if (file && await playUrl('audio/' + file, rate.clip)) return true;
+  return speak(text, rate.voice);
 }
 
 export const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && globalThis.MediaRecorder);
