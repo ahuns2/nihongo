@@ -1,1 +1,1 @@
-{"name":"nihongo","private":true,"type":"module","scripts":{"test":"node --test test/core.test.js"}}
+{"name":"nihongo","private":true,"type":"module","scripts":{"test":"node --test test/*.test.js"}}
