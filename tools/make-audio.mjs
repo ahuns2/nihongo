@@ -22,6 +22,15 @@ export const yomigana = (kana, accent) => '^' + beats(kana).map((b, i) => b + (i
 // Listening pairs that aren't lesson words. きて is the て form of くる, accent 1.
 const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0, ゆき: 2, ゆうき: 1, さか: 2, さっか: 0, ちず: 1, チーズ: 1 };
 
+// Words written with は but said “wa”. A reading is taken literally, so these need the sound spelled out.
+export const spoken = { こんにちは: 'こんにちわ', こんばんは: 'こんばんわ' };
+
+// Sentences where plain kana can be misread, like ふくろはいりますか as “hairimasu”. Google gets the kanji instead.
+export const sent = {
+  'おはしはいりますか。': 'お箸は要りますか。', 'ふくろはいりますか。': '袋は要りますか。', 'ふくろはいりません。': '袋は要りません。', 'レシートはいりますか。': 'レシートは要りますか。', 'レシートはいりません。': 'レシートは要りません。',
+  'アニメはおもしろいです。': 'アニメは面白いです。', 'ねこのなまえはクロです。': '猫の名前はクロです。', 'ケーキはおいしいです。': 'ケーキは美味しいです。', 'きっぷはどこでかいますか。': '切符はどこで買いますか。', 'きょうはあめです。': '今日は雨です。', 'にくはたべません。': '肉は食べません。',
+};
+
 // Every clip the app can ask for. The key is the text, or "puck|text" for the second voice.
 export function script(name = 'サム') {
   const lines = new Map();
@@ -29,7 +38,7 @@ export function script(name = 'サム') {
     if (!text || /[／]/.test(text)) return;
     const t = text.replaceAll('{me}', name), key = voice ? `${voice}|${t}` : t, old = lines.get(key);
     if (old && accent !== undefined && old.accent !== undefined && old.accent !== accent) throw new Error(`${t} is needed with two different pitches`);
-    lines.set(key, { key, text: t, reading: reading ?? t, accent: accent ?? old?.accent, voice });
+    lines.set(key, { key, text: t, reading: reading ?? spoken[t] ?? t, accent: accent ?? old?.accent, voice });
   };
   for (const w of [...lessons.flatMap((l) => l.words), ...extras]) { add(w.kana, w.accent); add(w.ex); }
   for (const l of lessons) {
@@ -49,7 +58,7 @@ export function script(name = 'サム') {
 
 async function synthesize({ text, reading, accent }, voice, tries = 5) {
   // Google only takes a pitch for words written in kanji, so a word is sent as a stand-in kanji with our reading attached.
-  const input = { text: accent === undefined ? text : STAND_IN };
+  const input = { text: accent === undefined ? sent[text] ?? text : STAND_IN };
   if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: STAND_IN, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(reading, accent) }] };
   const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_TTS_KEY ?? 'added-by-the-environment' },
