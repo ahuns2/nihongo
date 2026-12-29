@@ -45,10 +45,10 @@ function speak(text, rate) {
   });
 }
 // Resolves true once played, false if there was nothing to play it with.
-export async function say(text, { slow = false } = {}) {
+export async function say(text, { slow = false, voice = null } = {}) {
   stop(); session('playback');
   const rate = rates[slow ? 'slow' : everyday];
-  const file = (await loadClips())[text];
+  const all = await loadClips(), file = all[voice + '|' + text] ?? all[text];
   if (file && await playUrl('audio/' + file, rate.clip)) return true;
   return speak(text, rate.voice);
 }

@@ -1,40 +1,46 @@
 // Makes the voice clips in audio/ with Google Cloud Text-to-Speech.
 //   node tools/make-audio.mjs --count                 what it would send, without calling Google
 //   node tools/make-audio.mjs --samples <folder>      the same few lines in several voices, to choose one
-//   node tools/make-audio.mjs --voice Kore            every clip that doesn't exist yet
+//   node tools/make-audio.mjs --make                  every clip that doesn't exist yet
+//   node tools/make-audio.mjs --redo 'かさ,puck|はい。'  make these again (each take comes out a little different)
 // The key is added by the cloud environment. Elsewhere, set GOOGLE_TTS_KEY. Never put a key in this folder: it's public.
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { lessons, extras } from '../js/lessons.js';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lessons, extras, sceneVoice } from '../js/lessons.js';
 import { beats, sets, toKatakana } from '../js/kana.js';
 
 const STAND_IN = '箸';
+const VOICES = { main: 'Zephyr', puck: 'Puck' };
 const LIMIT = 50_000; // characters in one run, far below the free monthly million
 const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 0 ? null : process.argv[i + 1] ?? ''; };
 
 // Google's notation: ^ starts the pitch phrase and ! marks the drop.
 export const yomigana = (kana, accent) => '^' + beats(kana).map((b, i) => b + (i + 1 === accent ? '!' : '')).join('');
 
+// Listening pairs that aren't lesson words. きて is the て form of くる, accent 1.
+const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2 };
+
+// Every clip the app can ask for. The key is the text, or "puck|text" for the second voice.
 export function script(name = 'サム') {
   const lines = new Map();
-  const add = (text, accent) => {
+  const add = (text, accent, voice = null) => {
     if (!text || /[／]/.test(text)) return;
-    const t = text.replaceAll('{me}', name);
-    if (!lines.has(t) || lines.get(t) === undefined) lines.set(t, accent);
-    else if (accent !== undefined && lines.get(t) !== accent) throw new Error(`${t} is needed with two different pitches`);
+    const t = text.replaceAll('{me}', name), key = voice ? `${voice}|${t}` : t, old = lines.get(key);
+    if (old && accent !== undefined && old.accent !== undefined && old.accent !== accent) throw new Error(`${t} is needed with two different pitches`);
+    lines.set(key, { key, text: t, accent: accent ?? old?.accent, voice });
   };
   for (const w of [...lessons.flatMap((l) => l.words), ...extras]) { add(w.kana, w.accent); add(w.ex); }
   for (const l of lessons) {
-    add(l.note?.jp); l.scene.forEach((x) => add(x.jp));
-    for (const [a, , b] of l.ear ?? []) { add(a); add(b); }
+    add(l.note?.jp); l.scene.forEach((x) => add(x.jp, undefined, sceneVoice(l, x.who)));
+    for (const [a, , b] of l.ear ?? []) for (const x of [a, b]) add(x, earPitch[x]);
   }
-  Object.values(sets).flat().forEach((k) => add(toKatakana(k)));
+  Object.values(sets).flat().forEach((k) => add(toKatakana(k), 1)); // sent with a reading, so ハ can't come out as “wa”
   add('すみません、えきはどこですか。');
-  return [...lines].map(([text, accent]) => ({ text, accent }));
+  return [...lines.values()];
 }
 
-async function synthesize({ text, accent }, voice) {
+async function synthesize({ text, accent }, voice, tries = 5) {
   // Google only takes a pitch for words written in kanji, so a word is sent as a stand-in kanji with our reading attached.
   const input = { text: accent === undefined ? text : STAND_IN };
   if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: STAND_IN, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(text, accent) }] };
@@ -43,11 +49,20 @@ async function synthesize({ text, accent }, voice) {
     body: JSON.stringify({ input, voice: { languageCode: 'ja-JP', name: `ja-JP-Chirp3-HD-${voice}` }, audioConfig: { audioEncoding: 'LINEAR16' } }),
   });
   const body = await res.json();
+  if (res.status === 429 && tries) { await new Promise((r) => setTimeout(r, 15_000)); return synthesize({ text, accent }, voice, tries - 1); } // too many this minute
   if (!res.ok) throw new Error(`Google said ${res.status} for “${text}”: ${body.error?.message}`);
   return Buffer.from(body.audioContent, 'base64');
 }
-// Even loudness, small files, and a format every iPhone plays.
-const encode = (wav, file) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', 'pipe:0', '-af', 'loudnorm=I=-16:TP=-1.5', '-ac', '1', '-ar', '44100', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', file], { input: wav });
+// Cuts the silence at both ends, evens out the volume, and saves small files that every iPhone plays.
+const ffmpeg = (input, ...args) => spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', 'pipe:0', ...args], { input, maxBuffer: 1e8 });
+const TRIM = 'silenceremove=start_periods=1:start_silence=0.06:start_threshold=-45dB,areverse';
+export function encode(sound, file) {
+  const wav = ffmpeg(sound, '-af', `${TRIM},${TRIM},apad=pad_dur=0.12`, '-ac', '1', '-ar', '44100', '-f', 'wav', 'pipe:1').stdout;
+  const mean = Number(ffmpeg(wav, '-af', 'volumedetect', '-f', 'null', '-').stderr.toString().match(/mean_volume: (-?[\d.]+)/)?.[1]);
+  if (!(mean > -60)) throw new Error('That clip came back silent');
+  const done = ffmpeg(wav, '-af', `volume=${-17 - mean}dB,alimiter=limit=0.8:level=0`, '-c:a', 'aac', '-b:a', '80k', '-movflags', '+faststart', '-y', file);
+  if (done.status) throw new Error(done.stderr.toString().slice(-300));
+}
 
 async function main() {
   const all = script(), size = (list) => list.reduce((n, x) => n + x.text.length, 0);
@@ -58,17 +73,24 @@ async function main() {
     for (const voice of ['Kore', 'Zephyr', 'Charon', 'Puck']) for (const [i, l] of lines.entries()) encode(await synthesize(l, voice), `${dir}/${voice}-${i + 1}.m4a`);
     return console.log('Samples are in', dir);
   }
-  const voice = arg('voice');
-  if (!voice) throw new Error('Choose --count, --samples <folder> or --voice <name>');
+  const redo = arg('redo')?.split(',') ?? [];
+  if (!redo.length && !process.argv.includes('--make')) throw new Error('Choose --count, --samples <folder>, --make or --redo <keys>');
   const path = new URL('../audio/', import.meta.url).pathname, manifest = JSON.parse(readFileSync(path + 'manifest.json'));
-  const todo = all.filter((x) => !manifest[x.text] || !existsSync(path + manifest[x.text]));
+  const todo = all.filter((x) => (redo.length ? redo.includes(x.key) : !manifest[x.key] || !existsSync(path + manifest[x.key])));
   if (size(todo) > LIMIT) throw new Error(`${size(todo)} characters is over the ${LIMIT} limit`);
+  const queue = todo.slice();
   try {
-    for (const line of todo) {
-      const file = createHash('sha256').update(`${voice} ${line.accent ?? ''} ${line.text}`).digest('hex').slice(0, 12) + '.m4a';
-      encode(await synthesize(line, voice), path + file); manifest[line.text] = file;
-    }
-  } finally { writeFileSync(path + 'manifest.json', JSON.stringify(manifest, null, 1) + '\n'); }
-  console.log(`${todo.length} new clips, ${size(todo)} characters. Now bump VERSION in sw.js.`);
+    await Promise.all(Array.from({ length: 5 }, async () => {
+      for (let line; (line = queue.shift());) {
+        const wav = await synthesize(line, VOICES[line.voice ?? 'main']);
+        const file = createHash('sha256').update(wav).digest('hex').slice(0, 12) + '.m4a', old = manifest[line.key];
+        encode(wav, path + file); manifest[line.key] = file;
+        if (old && old !== file && !Object.values(manifest).includes(old)) rmSync(path + old, { force: true });
+      }
+    }));
+  } finally {
+    writeFileSync(path + 'manifest.json', JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1) + '\n');
+  }
+  console.log(`${todo.length} clips, ${size(todo)} characters. Now bump VERSION in sw.js.`);
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) main().catch((e) => { console.error(e.message); process.exitCode = 1; });

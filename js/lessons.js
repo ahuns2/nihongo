@@ -89,6 +89,13 @@ export const lessons = [
   },
 ];
 
+// Two voices per scene. The main voice plays Mika and other women, and your lines go to whichever voice they don't have.
+export const second = 'puck';
+export const sceneVoice = (lesson, who) => {
+  const women = ['Mika', 'Woman'], main = women.includes(who) || (who === 'You' && !lesson.scene.some((l) => women.includes(l.who)));
+  return main ? null : second;
+};
+
 export const extras = [
   w('みず', '水', 'water', 0, 'みず、おねがいします。', 'Water, please.'),
   w('えき', '駅', 'station', 1, 'えきはどこですか。', 'Where is the station?'),

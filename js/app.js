@@ -1,5 +1,5 @@
 import * as core from './core.js';
-import { lessons, extras } from './lessons.js';
+import { lessons, extras, sceneVoice } from './lessons.js';
 import { sets, romaji, choices, hint, pitch, toKatakana } from './kana.js';
 import * as audio from './audio.js';
 import { illustration } from './art.js';
@@ -138,12 +138,12 @@ const wordFace = (w) => [pitchLine(w.kana, w.accent), w.kanji ? ja('p.huge' + fi
 const example = (w) => w.ex ? h('div.rule', {}, h('button', { style: 'width:100%', onclick: () => say(w.ex, { force: true }) }, ja('span.jp', fill(w.ex)), h('span.sub', { style: 'display:block' }, fill(w.exEn)))) : null;
 
 // Listen, slow it down, record yourself, then hear both back to back.
-function speakControls(text) {
+function speakControls(text, voice = null) {
   let take = null, live = null, busy = false;
   const message = h('p.sub.small', { role: 'status', style: 'min-height:21px;margin-top:8px;text-align:center' });
   const control = (name, label, onclick) => h('button', { onclick }, h('span.round', {}, icon(name)), h('span', {}, label));
-  const listen = async (opts) => { message.textContent = await audio.say(fill(text), opts) || opts.quiet ? '' : 'No Japanese voice found on this device.'; };
-  const compare = control('compare', 'Compare', async () => { if (!take) return; await audio.say(fill(text)); await audio.playBack(take); });
+  const listen = async (opts) => { message.textContent = await audio.say(fill(text), { ...opts, voice }) || opts.quiet ? '' : 'No Japanese voice found on this device.'; };
+  const compare = control('compare', 'Compare', async () => { if (!take) return; await audio.say(fill(text), { voice }); await audio.playBack(take); });
   compare.setAttribute('disabled', '');
   const rec = control('mic', 'Record', async () => {
     if (live) return live.stop();
@@ -361,7 +361,7 @@ function scene(day, { exit, finish }) {
   const lesson = lessons[day];
   let open = -1;
   const list = h('div.lines'), foot = h('footer');
-  const bubble = (l, i, extra = '') => h('button.bubble' + (l.who === 'You' ? '.you' : '') + extra, { onclick: () => { open = open === i ? -1 : i; draw(); if (open === i) audio.say(fill(l.jp)); }, 'aria-expanded': String(open === i) }, h('span.who', {}, l.who), ja('span.jp', fill(l.jp)), open === i ? h('small', {}, fill(l.en)) : null);
+  const bubble = (l, i, extra = '') => h('button.bubble' + (l.who === 'You' ? '.you' : '') + extra, { onclick: () => { open = open === i ? -1 : i; draw(); if (open === i) audio.say(fill(l.jp), { voice: sceneVoice(lesson, l.who) }); }, 'aria-expanded': String(open === i) }, h('span.who', {}, l.who), ja('span.jp', fill(l.jp)), open === i ? h('small', {}, fill(l.en)) : null);
   const draw = () => {
     list.replaceChildren(...lesson.scene.map((l, i) => bubble(l, i)));
     foot.replaceChildren(h('div.pair', {}, button('Say your lines', () => roleplay(0), 'grey'), button(finish ? 'Finish' : 'Close', finish ?? exit)));
@@ -372,11 +372,11 @@ function scene(day, { exit, finish }) {
     if (!l) { open = -1; return draw(); }
     list.replaceChildren(...lesson.scene.map((x, j) => h('div.bubble' + (x.who === 'You' ? '.you' : '') + (j === i ? '' : '.dim'), {}, h('span.who', {}, x.who), j <= i || x.who !== 'You' ? ja('span.jp', fill(x.jp)) : h('small', {}, fill(x.en)))));
     list.children[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
-    if (l.who === 'You') foot.replaceChildren(speakControls(l.jp), button(i + 1 < lesson.scene.length ? 'Next line' : 'Done', () => roleplay(i + 1)));
+    if (l.who === 'You') foot.replaceChildren(speakControls(l.jp, sceneVoice(lesson, l.who)), button(i + 1 < lesson.scene.length ? 'Next line' : 'Done', () => roleplay(i + 1)));
     else {
       foot.replaceChildren(button('Next line', () => roleplay(i + 1)));
       const here = foot.firstChild;
-      if (await audio.say(fill(l.jp)) && here.isConnected) roleplay(i + 1);
+      if (await audio.say(fill(l.jp), { voice: sceneVoice(lesson, l.who) }) && here.isConnected) roleplay(i + 1);
     }
   };
   draw();
