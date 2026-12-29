@@ -1,0 +1,5 @@
+# Keys never belong in this public repository.
+*.env
+.env*
+*secret*
+.DS_Store
