@@ -23,12 +23,15 @@ export const yomigana = (kana, accent) => '^' + beats(kana).map((b, i) => b + (i
 const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0, ゆき: 2, ゆうき: 1, さか: 2, さっか: 0, ちず: 1, チーズ: 1 };
 
 // Words written with は but said “wa”. A reading is taken literally, so these need the sound spelled out.
-export const spoken = { こんにちは: 'こんにちわ', こんばんは: 'こんばんわ' };
+export const spoken = { こんにちは: 'こんにちわ', こんばんは: 'こんばんわ', ヲ: 'オ' };
+// Spelled-out readings say every vowel in full, but in ます, すき and ふくろ the u nearly disappears. These go as normal text.
+export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。' };
 
 // Sentences where plain kana can be misread, like ふくろはいりますか as “hairimasu”. Google gets the kanji instead.
 export const sent = {
   'おはしはいりますか。': 'お箸は要りますか。', 'ふくろはいりますか。': '袋は要りますか。', 'ふくろはいりません。': '袋は要りません。', 'レシートはいりますか。': 'レシートは要りますか。', 'レシートはいりません。': 'レシートは要りません。',
   'アニメはおもしろいです。': 'アニメは面白いです。', 'ねこのなまえはクロです。': '猫の名前はクロです。', 'ケーキはおいしいです。': 'ケーキは美味しいです。', 'きっぷはどこでかいますか。': '切符はどこで買いますか。', 'きょうはあめです。': '今日は雨です。', 'にくはたべません。': '肉は食べません。',
+  '600円': 'ろっぴゃくえん', '3000円': 'さんぜんえん',
 };
 
 // Every clip the app can ask for. The key is the text, or "puck|text" for the second voice.
@@ -58,7 +61,8 @@ export function script(name = 'サム') {
 
 async function synthesize({ text, reading, accent }, voice, tries = 5) {
   // Google only takes a pitch for words written in kanji, so a word is sent as a stand-in kanji with our reading attached.
-  const input = { text: accent === undefined ? sent[text] ?? text : STAND_IN };
+  if (natural[text]) accent = undefined;
+  const input = { text: accent === undefined ? natural[text] ?? sent[text] ?? text : STAND_IN };
   if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: STAND_IN, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(reading, accent) }] };
   const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_TTS_KEY ?? 'added-by-the-environment' },

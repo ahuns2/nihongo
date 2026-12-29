@@ -28,3 +28,7 @@ test('は is sent so it can’t come out as “ha” where it should be “wa”
     if (l.accent === undefined && /.はいり/.test(l.text)) assert.ok(/は要り/.test(sent[l.text] ?? ''), `${l.text} could be read as “hairi”`);
   }
 });
+test('ます words are sent as normal text, so they end in “mas”', async () => {
+  const { natural } = await import('../tools/make-audio.mjs');
+  for (const l of script()) if (l.accent !== undefined && l.text.endsWith('ます')) assert.ok(natural[l.text], `${l.text} would say its last u in full`);
+});

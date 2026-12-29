@@ -14,7 +14,7 @@ export const lessons = [
     kana: { set: 'hiragana', label: 'Hiragana check' },
     words: [
       w('こんにちは', '', 'hello', 0, 'こんにちは。', 'Hello.', 'The last kana is は, but you say it “wa.”'),
-      w('ありがとう', '', 'thank you', 2, 'ありがとうございます。', 'Thank you. (polite)'),
+      w('ありがとう', '', 'thank you', 2, 'ありがとうございます。', 'Thank you. (polite)', 'The last う isn’t an “oo.” It makes the o longer: “arigatō.”'),
       w('はい', '', 'yes', 1, 'はい、どうぞ。', 'Yes, go ahead.'),
     ],
     note: { mark: 'ございます', title: 'Makes your thanks polite', jp: 'ありがとうございます。', hit: 'ございます', en: 'Thank you.', ru: null,
@@ -84,7 +84,7 @@ export const lessons = [
   {
     title: 'Meeting someone new', can: 'You can ask and answer a simple question.', key: 'がくせいですか。', jpTitle: 'がくせいですか',
     words: [
-      w('がくせい', '学生', 'student', 0, 'がくせいです。', 'I’m a student.'),
+      w('がくせい', '学生', 'student', 0, 'がくせいです。', 'I’m a student.', 'せい sounds like one long “sē.” The く is nearly silent, so it’s close to “gaksē.”'),
       w('にほんご', '日本語', 'Japanese (language)', 0, 'にほんごです。', 'It’s Japanese.'),
       w('いいえ', '', 'no', 3, 'いいえ、がくせいです。', 'No, I’m a student.'),
     ],
@@ -125,7 +125,7 @@ export const lessons = [
   {
     title: 'At the convenience store', can: 'You can say what you’re going to do.', key: 'おにぎりをかいます。', jpTitle: 'コンビニで',
     words: [
-      w('かいます', '買います', 'to buy', 3, 'パンをかいます。', 'I’ll buy bread.'),
+      w('かいます', '買います', 'to buy', 3, 'パンをかいます。', 'I’ll buy bread.', 'The last u nearly disappears, so ます sounds like “mas.” です does the same: “des.”'),
       w('たべます', '食べます', 'to eat', 3, 'ケーキをたべます。', 'I’ll eat cake.'),
       w('のみます', '飲みます', 'to drink', 3, 'みずをのみます。', 'I’ll drink water.'),
       w('みず', '水', 'water', 0, 'みず、おねがいします。', 'Water, please.'),
@@ -249,7 +249,7 @@ export const lessons = [
   {
     title: 'Talking about manga', can: 'You can say what you like.', key: 'まんががすきです。', jpTitle: 'まんががすき',
     words: [
-      w('すき', '好き', 'liked, a favorite', 2, 'ねこがすきです。', 'I like cats.'),
+      w('すき', '好き', 'liked, a favorite', 2, 'ねこがすきです。', 'I like cats.', 'The u nearly disappears. It sounds like “ski.”'),
       w('とても', '', 'very, really', 0, 'とてもおいしいです。', 'It’s really good.'),
       w('おもしろい', '面白い', 'interesting, fun', 4, 'おもしろいですね！', 'That’s fun!'),
       w('アニメ', '', 'anime', 1, 'アニメがすきです。', 'I like anime.'),

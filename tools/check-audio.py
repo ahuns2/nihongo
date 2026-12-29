@@ -24,7 +24,7 @@ for l,x in zip(lines,wavs):
         for k in range(n):
             m=(t>=a+(b-a)*(k+.25)/n)&(t<a+(b-a)*(k+1)/n)&(f>0);c.append(12*np.log2(np.median(f[m])/200) if m.any() else np.nan)
         c=np.array(c);d=-np.diff(c);A=l.get('accent');info=' '.join('%.1f'%v for v in c)
-        if A in(0,n): ok=not np.nanmax(d)>3.5
+        if A in(0,n) or l['text'].endswith('ます'): ok=not np.nanmax(d)>3.5
         else: ok=not np.all(np.isnan(d)) and np.nanmax(d)>1.5 and np.nanargmax(d)+1 in(A,A+1)
         bad='' if ok else 'PITCH'
     out.append((l['key']+('' if l['reading']==l['text'].replace('。','。') else '('+l['reading']+')'),l.get('accent'),round(len(x)/16000,2),heard,info,bad))
