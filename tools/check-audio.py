@@ -14,6 +14,13 @@ def load(l):
     return np.frombuffer(b,np.float32)
 with ThreadPoolExecutor(4) as ex: wavs=list(ex.map(load,lines))
 beat=lambda k:re.findall('.[ゃゅょャュョァィゥェォ]?',k)
+# Beats with no voice (small っ, a whispered く) can't be measured, so drops are taken between the beats around them.
+def pitch_ok(c,A,flat):
+    v=[(k,x) for k,x in enumerate(c) if not np.isnan(x)]
+    drops=[(x-y,i+1,j+1) for (i,x),(j,y) in zip(v,v[1:])] # size, last beat before, first beat after
+    if flat: return not drops or max(drops)[0]<=3.5
+    if not drops: return False
+    size,i,j=max(drops);return size>1.5 and i<=A+1 and j>A
 out=[]
 for l,x in zip(lines,wavs):
     st=rec.create_stream();st.accept_waveform(16000,np.concatenate([np.zeros(6400,np.float32),x,np.zeros(6400,np.float32)]));rec.decode_stream(st);heard=st.result.text
@@ -23,10 +30,8 @@ for l,x in zip(lines,wavs):
         lv=np.array([i.get_value(q) for q in t]);on=np.where(lv>np.nanmax(lv)-28)[0];a,b=t[on[0]],t[on[-1]];c=[]
         for k in range(n):
             m=(t>=a+(b-a)*(k+.25)/n)&(t<a+(b-a)*(k+1)/n)&(f>0);c.append(12*np.log2(np.median(f[m])/200) if m.any() else np.nan)
-        c=np.array(c);d=-np.diff(c);A=l.get('accent');info=' '.join('%.1f'%v for v in c)
-        if A in(0,n) or l['text'].endswith('ます'): ok=not np.nanmax(d)>3.5
-        else: ok=not np.all(np.isnan(d)) and np.nanmax(d)>1.5 and np.nanargmax(d)+1 in(A,A+1)
-        if not ok and A==1 and n==3 and l['reading'][1] in 'っッ': ok=c[0]-c[2]>1.5 # nothing to measure in the silent beat
+        c=np.array(c);A=l.get('accent');info=' '.join('%.1f'%v for v in c)
+        ok=pitch_ok(c,A,A in(0,n) or l['text'].endswith('ます'))
         bad='' if ok else 'PITCH'
     out.append((l['key']+('' if l['reading']==l['text'].replace('。','。') else '('+l['reading']+')'),l.get('accent'),round(len(x)/16000,2),heard,info,bad))
 kana=[o for o in out if len(beat(o[0]))==1]

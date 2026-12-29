@@ -1,6 +1,6 @@
 // Keeps the app working offline. Bump VERSION whenever files change.
-const VERSION = 'nihongo-10';
-const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/core.js', 'js/lessons.js', 'js/kana.js', 'js/numbers.js', 'js/audio.js', 'js/art.js', 'js/ui.js', 'vendor/ts-fsrs.mjs', 'data/dictionary.json', 'audio/manifest.json', 'icons/icon-180.png', 'icons/icon-192.png'];
+const VERSION = 'nihongo-11';
+const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/core.js', 'js/lessons.js', 'js/reading.js', 'js/kana.js', 'js/numbers.js', 'js/audio.js', 'js/art.js', 'js/ui.js', 'vendor/ts-fsrs.mjs', 'data/dictionary.json', 'audio/manifest.json', 'icons/icon-180.png', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(VERSION);
   await cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })));

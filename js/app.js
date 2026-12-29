@@ -1,7 +1,8 @@
 import * as core from './core.js';
 import { lessons, extras, sceneVoice, weekOf } from './lessons.js';
-import { sets, romaji, choices, hint, pitch, toKatakana } from './kana.js';
+import { sets, romaji, choices, hint, pitch, soundOut, toKatakana } from './kana.js';
 import { numbers, bigNumbers, prices, show as figure, priceChoices } from './numbers.js';
+import { pile } from './reading.js';
 import * as audio from './audio.js';
 import { illustration, panel } from './art.js';
 import { h, icon, ja, marked } from './ui.js';
@@ -63,6 +64,7 @@ function today() {
     state.results.recordedBytes ? null : row('Test recording on this phone', '1 min', recordingTest),
     doneToday && lessons[state.day] ? row(['Start the next lesson', h('span.sub.small', { style: 'display:block' }, lessons[state.day].title)], '', () => session()) : null,
     ...lessons.map((l, i) => (l.chat && i < state.day ? row('Talk with Mika again', '2 min', () => scene(i, { exit: today })) : null)),
+    row('Sound out words', 'Any time', () => soundOutWords(today)),
     row('Practice hiragana and katakana', '', () => kanaScreen(state.day >= 3 ? 'katakana' : 'hiragana', 'push')),
     (lesson || doneToday || reviews.length) && core.nextWords(state, 1).length ? row('Learn 5 more words', extraCost(5), () => learnExtras(5)) : null,
     lessons.findIndex((l) => l.numbers) < state.day ? row('Practice numbers and prices', '2 min', () => { const f = flow(1, today); numberChart((i, l, m, b) => f.draw(0, i, l, m, b), today); }) : null,
@@ -74,7 +76,7 @@ const extraCost = (n) => `Tomorrow: ${core.minutes([...core.due(state, new Date(
 
 function read() {
   const open = Math.min(state.day + 1, lessons.length);
-  show(h('div.screen.tabbed', {}, h('main', {}, h('h1', {}, 'Read'), h('p.sub.gap', {}, 'Scenes open up as you reach them.'),
+  show(h('div.screen.tabbed', {}, h('main', {}, h('h1', {}, 'Read'), h('div.gap', {}, button('Sound out words', () => soundOutWords(read))), h('p.sub.small', { style: 'margin-top:10px' }, 'One random word at a time. Scenes are below, and more open up as you go.'),
     // The week you're in comes first.
     [...Array(weekOf(open - 1) + 1).keys()].reverse().map((week) => [h('h2', {}, `Week ${week + 1}`), h('div.rows', {}, lessons.slice(0, open).filter((_, i) => weekOf(i) === week).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => scene(week * 7 + i, { exit: read }))))])), tabs('read')));
 }
@@ -139,7 +141,11 @@ function pitchLine(kana, accent) {
   const parts = pitch(kana, accent);
   const drop = parts.findIndex(([, hi], i) => hi && parts[i + 1]?.[1] === false);
   const text = accent === 0 ? 'Pitch rises and stays up' : drop >= 0 ? `Pitch drops after ${parts[drop][0]}` : 'Pitch drops after the word';
-  return h('p.pitch', { lang: 'ja', role: 'img', 'aria-label': `${kana}. ${text}` }, parts.map(([b, hi], i) => h('span.' + (hi ? 'hi' : 'lo') + (parts[i + 1] && parts[i + 1][1] !== hi || (!parts[i + 1] && accent === parts.length && accent > 0) ? '.turn' : ''), {}, b)));
+  return h('p.pitch', { lang: 'ja', role: 'img', 'aria-label': `${kana}. ${text}` }, pitchMarks(kana, accent).map((mark, i) => h('span.' + mark, {}, parts[i][0])));
+}
+function pitchMarks(kana, accent) {
+  const parts = pitch(kana, accent);
+  return parts.map(([, hi], i) => (hi ? 'hi' : 'lo') + (parts[i + 1] && parts[i + 1][1] !== hi || (!parts[i + 1] && accent === parts.length && accent > 0) ? '.turn' : ''));
 }
 // Dictionary entries list several senses. Lead with the first.
 const meaning = (en) => { const i = en.indexOf(';'); return i < 0 ? [en, ''] : [en.slice(0, i), en.slice(i + 1).trim()]; };
@@ -334,6 +340,47 @@ function learn(list, at, finish) {
     say(w.kana);
   };
   step();
+}
+
+// One random word after another, to read aloud. Tapping a character gives you its sound and remembers that you needed it.
+function soundOutWords(exit) {
+  let words = [];
+  const options = state.reading, main = h('main.sounding'), foot = h('footer');
+  const next = () => {
+    words = words.length ? words : pile(state, options);
+    const w = words.shift(), missed = new Set(), beats = soundOut(w.kana);
+    state.read = [w.id, ...state.read.filter((id) => id !== w.id)].slice(0, 60); save();
+    const tip = h('p.sub.tip', { role: 'status' }, 'Read it out loud. Stuck? Tap a character.');
+    const marks = pitchMarks(w.kana, w.accent ?? 0);
+    const keys = beats.map(({ beat, sound, tip: why, silent }) => h('button', { 'aria-label': beat, onclick: (e) => {
+      e.currentTarget.classList.add('help', 'open');
+      if (!missed.has(beat) && !silent) { missed.add(beat); if (state.weak[beat] === undefined || state.weak[beat] < 4) core.markKana(state, beat, false); save(); }
+      tip.textContent = why || `${beat} is “${sound}.”`;
+      if (!silent) audio.say(toKatakana(beat));
+    } }, h('span', {}, beat), h('small', { lang: 'en' }, sound)));
+    const word = h('div.sounds', { lang: 'ja', style: `--n:${w.kana.length}` }, keys);
+    const answer = h('div.meaning');
+    const check = () => {
+      // The characters you read without help count toward clearing the ones you miss.
+      new Set(beats.map((b) => b.beat)).forEach((b) => { if (state.weak[b] && !missed.has(b)) core.markKana(state, b, true); }); save();
+      keys.forEach((k, i) => { k.classList.add('open'); if (w.accent != null) k.firstChild.className = marks[i].replace('.', ' '); });
+      tip.textContent = 'Tap any character you missed.';
+      const mine = state.cards['w:' + w.id] || state.known[w.id];
+      const add = h('button.pill', { onclick: () => { core.addWord(state, w); save(); add.textContent = 'Added'; add.classList.add('on'); add.disabled = true; } }, 'Add to my words');
+      answer.replaceChildren(h('h1', { style: 'font-size:28px' }, meaning(w.en)[0]), w.note ? h('p.sub.small', { style: 'margin-top:6px' }, w.note) : '', speakControls(w.kana), mine ? '' : add);
+      foot.replaceChildren(button('Next word', next));
+      say(w.kana);
+    };
+    audio.stop();
+    main.replaceChildren(word, tip, answer); main.scrollTop = 0;
+    foot.replaceChildren(button('Check', check));
+  };
+  const change = (o) => { Object.assign(options, o); save(); words = []; draw(); next(); };
+  const bar = h('div');
+  const draw = () => bar.replaceChildren(h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('span', { style: 'flex:1' }), h('button.pill' + (options.long ? '.sel' : ''), { 'aria-pressed': String(options.long), onclick: () => change({ long: !options.long }) }, 'Longer words')),
+    h('div.segments.three', {}, [['both', 'Both'], ['hiragana', 'Hiragana'], ['katakana', 'Katakana']].map(([id, label]) => h('button', { 'aria-pressed': String(options.kind === id), onclick: () => change({ kind: id }) }, label))));
+  draw(); next();
+  show(h('div.screen', {}, bar, main, foot), 'up');
 }
 
 // Hear the numbers first, then catch prices by ear.

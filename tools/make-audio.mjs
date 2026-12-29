@@ -8,7 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { lessons, extras, sceneVoice, chatLines } from '../js/lessons.js';
-import { beats, sets, toKatakana } from '../js/kana.js';
+import { readingWords, readable } from '../js/reading.js';
+import { beats, sets, toHiragana, toKatakana } from '../js/kana.js';
 import { numbers, bigNumbers, prices } from '../js/numbers.js';
 
 const STAND_IN = '箸';
@@ -25,7 +26,13 @@ const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさ�
 // Words written with は but said “wa”. A reading is taken literally, so these need the sound spelled out.
 export const spoken = { こんにちは: 'こんにちわ', こんばんは: 'こんばんわ', ヲ: 'オ' };
 // Spelled-out readings say every vowel in full, but in ます, すき and ふくろ the u nearly disappears. These go as normal text.
-export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。', ふく: '服。', くすり: '薬。', ちかい: '近い。', くつ: '靴。', ひと: 'ひと。', ううん: 'ううん。' /* then tools/make-uun.py */, おなかすいた: 'お腹すいた。' };
+export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。', ふく: '服。', くすり: '薬。', ちかい: '近い。', くつ: '靴。', ひと: 'ひと。', くさ: 'くさ。', ちから: 'ちから。', ううん: 'ううん。' /* then tools/make-uun.py */, おなかすいた: 'お腹すいた。' };
+
+// The same goes for any i or u squeezed between two quiet consonants, as in くさ or タクシー. The last list isn't in the
+// pitch dictionary, so Google reads those by itself and check-audio.py compares the melody with ours.
+const quiet = /[きくしちつひふぴぷ]ゅ?[かきくけこさしすせそたちつてとはひふへほぱぴぷぺぽっ]|す[かきくけこたてとぱぴぷぺぽ]/;
+const unlisted = 'さる きつね いか くじら りんご みかん いちご ぶどう すいか そば うどん めがね おふろ おてら おこのみやき たこやき レモン ボタン ソファ アプリ スマホ ロシア カナダ ドイツ カラオケ ポップコーン ヨーロッパ アメリカ フランス イタリア スペイン ロンドン ニューヨーク'.split(' ');
+for (const w of readingWords) if (quiet.test(toHiragana(w.kana)) || unlisted.includes(w.kana)) natural[w.kana] ??= (w.kanji || w.kana) + '。';
 
 // Sentences where plain kana can be misread, like ふくろはいりますか as “hairimasu”. Google gets the kanji instead.
 export const sent = {
@@ -65,6 +72,8 @@ export function script(name = 'サム') {
     }
   }
   Object.values(sets).flat().forEach((k) => add(toKatakana(k), 1)); // sent with a reading, so ハ can't come out as “wa”
+  for (const w of readingWords) add(w.kana, w.accent);
+  for (const w of readable) for (const b of beats(w.kana)) if (!/^[っッー]$/.test(b)) add(toKatakana(b), 1); // for tapping one character
   for (const [, kana, accent] of [...numbers, ...bigNumbers]) add(kana, accent);
   for (const [n] of prices) add(n + '円');
   add('すみません、えきはどこですか。');

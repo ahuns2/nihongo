@@ -5,7 +5,7 @@ import { lessons, extras } from './lessons.js';
 const KEY = 'nihongo';
 export const REVIEW_CAP = 40;
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true, enable_short_term: false });
-export const blank = () => ({ v: 1, day: 0, lastDone: '', step: 0, stepDay: '', cards: {}, words: {}, known: {}, weak: {}, settings: { name: 'サム', perDay: 5, sound: true, relaxed: false }, results: {} });
+export const blank = () => ({ v: 1, day: 0, lastDone: '', step: 0, stepDay: '', cards: {}, words: {}, known: {}, weak: {}, read: [], reading: { kind: 'both', long: false }, settings: { name: 'サム', perDay: 5, sound: true, relaxed: false }, results: {} });
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 export const startOfDay = (offset = 0, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
