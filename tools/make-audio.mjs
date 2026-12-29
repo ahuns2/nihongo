@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { lessons, extras, sceneVoice } from '../js/lessons.js';
 import { beats, sets, toKatakana } from '../js/kana.js';
+import { numbers, bigNumbers, prices } from '../js/numbers.js';
 
 const STAND_IN = '箸';
 const VOICES = { main: 'Zephyr', puck: 'Puck' };
@@ -19,7 +20,7 @@ const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 
 export const yomigana = (kana, accent) => '^' + beats(kana).map((b, i) => b + (i + 1 === accent ? '!' : '')).join('');
 
 // Listening pairs that aren't lesson words. きて is the て form of くる, accent 1.
-const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0 };
+const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0, ゆき: 2, ゆうき: 1, さか: 2, さっか: 0, ちず: 1, チーズ: 1 };
 
 // Every clip the app can ask for. The key is the text, or "puck|text" for the second voice.
 export function script(name = 'サム') {
@@ -40,6 +41,8 @@ export function script(name = 'サム') {
     }
   }
   Object.values(sets).flat().forEach((k) => add(toKatakana(k), 1)); // sent with a reading, so ハ can't come out as “wa”
+  for (const [, kana, accent] of [...numbers, ...bigNumbers]) add(kana, accent);
+  for (const [n] of prices) add(n + '円');
   add('すみません、えきはどこですか。');
   return [...lines.values()];
 }

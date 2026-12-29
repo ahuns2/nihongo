@@ -1,11 +1,12 @@
-// Pitch numbers come from the Kanjium data, except こんにちは, いいえ, これ and おはし, which use the usual flat or NHK-style reading.
+// Pitch numbers come from the Kanjium data, except こんにちは, いいえ, これ, おはし, いくら and いい, which use the usual flat or NHK-style reading.
 // Polite ます verbs always drop after ま.
 const w = (kana, kanji, en, accent, ex, exEn, note) => ({ id: kana + '|' + kanji, kana, kanji, en, accent, ex, exEn, note });
 const s = (who, jp, en) => ({ who, jp, en });
 // A sentence to put together. Spaces split the pieces, extra is what doesn't belong, and also lists other correct orders.
 const b = (en, jp, extra = '', ...also) => ({ en, jp: jp.replaceAll(' ', '') + '。', parts: jp.split(' '), extra: extra ? extra.split(' ') : [], also });
 // Same sounds, different pitch. The kanji names the clip.
-const chopsticks = [['箸', 'はし', 1, 'chopsticks'], ['橋', 'はし', 2, 'bridge']], rain = [['雨', 'あめ', 1, 'rain'], ['飴', 'あめ', 0, 'candy']], salmon = [['鮭', 'さけ', 1, 'salmon'], ['酒', 'さけ', 0, 'alcohol']];
+const chopsticks = [['箸', 'はし', 1, 'chopsticks'], ['橋', 'はし', 2, 'bridge']], rain = [['雨', 'あめ', 1, 'rain'], ['飴', 'あめ', 0, 'candy']], salmon = [['鮭', 'さけ', 1, 'salmon'], ['酒', 'さけ', 0, 'alcohol']],
+  paper = [['神', 'かみ', 1, 'god'], ['紙', 'かみ', 2, 'paper']], castle = [['白', 'しろ', 1, 'white'], ['城', 'しろ', 0, 'castle']], now = [['今', 'いま', 1, 'now'], ['居間', 'いま', 2, 'living room']];
 
 export const lessons = [
   {
@@ -187,6 +188,102 @@ export const lessons = [
     build: [b('Excuse me, where is the station?', 'すみません えき は どこ です か', 'あそこ'), b('I’m going to Kyoto by train.', 'でんしゃ で きょうと に いきます', 'を', 'きょうと に でんしゃ で いきます'), b('I’ll drink tea in Kyoto.', 'きょうと で おちゃ を のみます', 'に', 'おちゃ を きょうと で のみます'), b('Where will you buy manga?', 'どこ で まんが を かいます か', 'に', 'まんが を どこ で かいます か'), b('I don’t need a receipt.', 'レシート は いりません', 'です')],
     scene: [s('You', 'すみません、えきはどこですか。', 'Excuse me, where is the station?'), s('Woman', 'あそこです。ひだりです。', 'Over there, on the left.'), s('You', 'ありがとうございます。', 'Thank you.'), s('Woman', 'どこにいきますか。', 'Where are you going?'), s('You', 'きょうとにいきます。', 'I’m going to Kyoto.'), s('Woman', 'いいですね！きょうとでなにをしますか。', 'How nice! What will you do in Kyoto?'), s('You', 'おちゃをのみます。まんがもかいます。', 'I’ll drink tea. I’ll buy manga too.'), s('Woman', 'まんが？', 'Manga?'), s('You', 'はい！でんしゃでよみます。', 'Yes! I’ll read it on the train.'), s('Woman', 'あっ、でんしゃ！', 'Oh, the train!'), s('You', 'あっ！ありがとうございます！', 'Oh! Thank you!')],
   },
+  {
+    title: 'The cat outside the shop', can: 'You can say what’s there.', key: 'ねこがいます。', jpTitle: 'みせのねこ',
+    words: [
+      w('います', '', 'to be there (people, animals)', 2, 'ともだちがいます。', 'I have a friend.'),
+      w('あります', '', 'to be there (things)', 3, 'トイレはありますか。', 'Is there a toilet?'),
+      w('ねこ', '猫', 'cat', 1, 'ねこがいます。', 'There’s a cat.'),
+      w('いぬ', '犬', 'dog', 2, 'いぬはいません。', 'There’s no dog.'),
+      w('そと', '外', 'outside', 1, 'そとにいます。', 'It’s outside.'),
+    ],
+    note: { mark: 'います', title: 'Is it alive?', jp: 'ねこがいます。', hit: 'います', en: 'There’s a cat.', ru: 'Там кошка.',
+      text: ['People and animals take います. Everything else takes あります. Russian есть covers both. が marks what’s there.', 'For where it is, use に: そとにいます. Save で for places where someone does something.'] },
+    build: [b('There’s a cat.', 'ねこ が います', 'あります'), b('Is there a toilet?', 'トイレ は あります か', 'います'), b('There’s a dog outside.', 'そと に いぬ が います', 'で', 'いぬ が そと に います')],
+    scene: [s('Mika', 'あっ、ねこがいます！', 'Oh, there’s a cat!'), s('You', 'どこですか。', 'Where?'), s('Mika', 'あそこです。そとにいます。', 'Over there. It’s outside.'), s('You', 'いぬもいますか。', 'Is there a dog too?'), s('Mika', 'いいえ、いぬはいません。', 'No, there’s no dog.')],
+  },
+  {
+    title: 'The cat’s name', can: 'You can say whose something is.', key: 'みせのねこです。', jpTitle: 'ねこのなまえ',
+    words: [
+      w('だれ', '誰', 'who', 1, 'だれですか。', 'Who is it?'),
+      w('みせ', '店', 'shop', 2, 'みせはどこですか。', 'Where is the shop?'),
+      w('かわいい', '', 'cute', 3, 'かわいいですね！', 'How cute!'),
+      w('くろ', '黒', 'black', 1, 'くろ、ください。', 'The black one, please.'),
+      w('しゃしん', '写真', 'photo', 0, 'しゃしん、いいですか。', 'Is a photo OK?'),
+    ],
+    ear: [paper, castle, now],
+    note: { mark: 'の', title: 'Says whose it is', jp: 'ねこのなまえ', hit: 'の', en: 'the cat’s name', ru: 'имя кошки',
+      text: ['It does the job of the Russian genitive, but in the other order. The owner comes first, like English ’s.', 'It isn’t only for owners. にほんのまんが is manga from Japan.'] },
+    build: [b('What’s the cat’s name?', 'ねこ の なまえ は なん です か', 'を'), b('Whose bag is it?', 'だれ の ふくろ です か', 'なに'), b('This is my friend.', 'わたし の ともだち です', 'に')],
+    scene: [s('You', 'すみません、だれのねこですか。', 'Excuse me, whose cat is this?'), s('Staff', 'みせのねこです。', 'It’s the shop’s cat.'), s('You', 'なまえはなんですか。', 'What’s its name?'), s('Staff', 'クロです。', 'It’s Kuro.'), s('You', 'かわいいですね！しゃしん、いいですか。', 'So cute! Is a photo OK?'), s('Staff', 'はい、どうぞ。', 'Sure, go ahead.')],
+  },
+  {
+    title: 'Paying', can: 'You can ask the price and understand the answer.', key: 'いくらですか。', jpTitle: 'いくらですか',
+    words: [
+      w('いくら', '', 'how much', 1, 'これはいくらですか。', 'How much is this?'),
+      w('えん', '円', 'yen', 1, 'せんえんです。', 'It’s 1,000 yen.'),
+      w('ふたつ', '二つ', 'two (things)', 3, 'これ、ふたつください。', 'Two of these, please.'),
+      w('ぜんぶ', '全部', 'all, everything', 1, 'ぜんぶ、ください。', 'All of them, please.'),
+      w('おつり', 'お釣り', 'change (money)', 0, 'おつりです。', 'Here’s your change.'),
+    ],
+    numbers: true,
+    note: { mark: 'えん', title: 'Say the number, then えん', jp: 'さんびゃくえんです。', hit: 'えん', en: 'It’s 300 yen.', ru: null,
+      text: ['Yen has no endings to worry about. It’s えん after every number.', 'A few numbers shift to be easier to say: 300 is さんびゃく, 600 is ろっぴゃく and 800 is はっぴゃく.'] },
+    build: [b('How much is this?', 'これ は いくら です か', 'なに'), b('Two of those, please.', 'それ ふたつ ください', 'ひとつ'), b('How much is it all together?', 'ぜんぶ で いくら です か', 'を')],
+    scene: [s('You', 'すみません、これはいくらですか。', 'Excuse me, how much is this?'), s('Staff', 'さんびゃくえんです。', 'It’s 300 yen.'), s('You', 'じゃあ、ふたつください。', 'Then two, please.'), s('Staff', 'ぜんぶでろっぴゃくえんです。', 'That’s 600 yen all together.'), s('You', 'はい、せんえん。', 'Here’s 1,000 yen.'), s('Staff', 'おつりはよんひゃくえんです。', 'Your change is 400 yen.')],
+  },
+  {
+    title: 'At the ramen shop', can: 'You can say what something is like.', key: 'おいしいです！', jpTitle: 'ラーメンや',
+    words: [
+      w('ラーメン', '', 'ramen', 1, 'ラーメン、ひとつください。', 'One ramen, please.'),
+      w('おいしい', '', 'delicious, good', 0, 'ケーキはおいしいです。', 'The cake is delicious.'),
+      w('おおきい', '大きい', 'big', 3, 'おおきいふくろ、ください。', 'A big bag, please.'),
+      w('からい', '辛い', 'spicy', 2, 'これはからいですか。', 'Is this spicy?'),
+      w('いい', '', 'good, nice', 1, 'いいみせですね。', 'This is a nice shop.'),
+    ],
+    note: { mark: 'い', title: 'One form for everything', jp: 'おおきいラーメンです。', hit: 'い', en: 'It’s a big ramen.', ru: 'Это большой рамен.',
+      text: ['Большой, большая, большие are all おおきい. It goes before the noun, or before です.', 'To say not, swap the last い for くない: からい, からくない.'] },
+    build: [b('It’s a big ramen.', 'おおきい ラーメン です', 'を'), b('The coffee is good.', 'コーヒー は おいしい です', 'を'), b('This isn’t spicy.', 'これ は からくない です', 'からい')],
+    scene: [s('Mika', 'おおきいラーメンですね！', 'That’s a big ramen!'), s('You', 'はい。からいですか。', 'It is. Is yours spicy?'), s('Mika', 'いいえ、からくないです。おいしいです！', 'No, it’s not spicy. It’s good!'), s('You', 'わたしのは…からいです！', 'Mine is… spicy!'), s('You', 'すみません、みず、ください！', 'Excuse me, water, please!')],
+  },
+  {
+    title: 'Talking about manga', can: 'You can say what you like.', key: 'まんががすきです。', jpTitle: 'まんががすき',
+    words: [
+      w('すき', '好き', 'liked, a favorite', 2, 'ねこがすきです。', 'I like cats.'),
+      w('とても', '', 'very, really', 0, 'とてもおいしいです。', 'It’s really good.'),
+      w('おもしろい', '面白い', 'interesting, fun', 4, 'おもしろいですね！', 'That’s fun!'),
+      w('アニメ', '', 'anime', 1, 'アニメがすきです。', 'I like anime.'),
+      w('おんがく', '音楽', 'music', 1, 'にほんのおんがくです。', 'It’s Japanese music.'),
+    ],
+    ear: [castle, now, paper],
+    note: { mark: 'が', title: 'Marks what you like', jp: 'ねこがすきです。', hit: 'が', en: 'I like cats.', ru: 'Мне нравятся кошки.',
+      text: ['すき works like нравится, not like люблю. The thing you like is the subject, so it takes が, not を.', 'You can leave yourself out. If it matters, start with わたしは.'] },
+    build: [b('I like manga.', 'まんが が すき です', 'を'), b('Do you like music?', 'おんがく が すき です か', 'を'), b('Anime is fun.', 'アニメ は おもしろい です', 'に')],
+    scene: [s('Mika', 'まんががすきですか。', 'Do you like manga?'), s('You', 'はい、とてもすきです！', 'Yes, I really like it!'), s('Mika', 'なにをよみますか。', 'What do you read?'), s('You', 'ねこのまんがをよみます。おもしろいです！', 'I read a cat manga. It’s fun!'), s('Mika', 'わたしもねこがすきです！', 'I like cats too!')],
+  },
+  {
+    title: 'What you did yesterday', can: 'You can say what you did.', key: 'えいがをみました。', jpTitle: 'きのう',
+    words: [
+      w('きのう', '昨日', 'yesterday', 2, 'きのう、いきました。', 'I went yesterday.'),
+      w('みます', '見ます', 'to see, to watch', 2, 'アニメをみます。', 'I watch anime.'),
+      w('えいが', '映画', 'movie', 1, 'えいががすきです。', 'I like movies.'),
+      w('いえ', '家', 'house, home', 2, 'いえでたべます。', 'I’ll eat at home.'),
+      w('また', '', 'again', 0, 'またいきます。', 'I’ll go again.'),
+    ],
+    ear: [['ゆき', 'snow', 'ゆうき', 'courage'], ['さか', 'hill', 'さっか', 'writer'], ['ちず', 'map', 'チーズ', 'cheese']],
+    note: { mark: 'ました', title: 'Puts it in the past', jp: 'えいがをみました。', hit: 'ました', en: 'We watched a movie.', ru: 'Мы смотрели фильм.',
+      text: ['Swap ます for ました. Russian past changes for он, она and они. ました never does.', 'For “didn’t,” add でした to ません: みませんでした.'] },
+    build: [b('I watched a movie yesterday.', 'きのう えいが を みました', 'みます', 'えいが を きのう みました'), b('What did you eat?', 'なに を たべました か', 'たべます'), b('I read manga at home yesterday.', 'きのう いえ で まんが を よみました', 'に', 'きのう まんが を いえ で よみました', 'いえ で きのう まんが を よみました', 'いえ で まんが を きのう よみました', 'まんが を きのう いえ で よみました', 'まんが を いえ で きのう よみました')],
+    scene: [s('Mika', 'きのう、なにをしましたか。', 'What did you do yesterday?'), s('You', 'いえでえいがをみました。', 'I watched a movie at home.'), s('Mika', 'なんのえいがですか。', 'What kind of movie?'), s('You', 'ねこのえいがです。', 'A cat movie.'), s('Mika', 'またねこですか！', 'Cats again!'), s('You', 'はい。あしたもみます！', 'Yes. I’ll watch it tomorrow too!')],
+  },
+  {
+    title: 'Getting to know someone', can: 'You can get to know someone.', key: 'ねこがすきですか。', jpTitle: 'また、でんしゃで',
+    words: [],
+    note: { mark: 'のがに', title: 'Three more small words', jp: 'いえにねこがいます。', hit: 'に', en: 'There’s a cat at home.', ru: 'Дома есть кошка.',
+      text: ['の says whose. が marks what’s there or what you like. に is where something is, as well as where you’re headed.', 'That makes six with は, を and で, and those six hold most sentences together.'] },
+    build: [b('There’s a cat at home.', 'いえ に ねこ が います', 'で', 'ねこ が いえ に います'), b('The cat’s name is Kuro.', 'ねこ の なまえ は クロ です', 'を'), b('I ate ramen yesterday.', 'きのう ラーメン を たべました', 'たべます', 'ラーメン を きのう たべました'), b('I really like cats.', 'ねこ が とても すき です', 'を', 'とても ねこ が すき です'), b('How much is the coffee?', 'コーヒー は いくら です か', 'なに')],
+    scene: [s('Woman', 'あっ、こんにちは！', 'Oh, hello!'), s('You', 'こんにちは！', 'Hello!'), s('Woman', 'きょうとでまんがをかいましたか。', 'Did you buy manga in Kyoto?'), s('You', 'はい、かいました。これです。', 'Yes, I did. This is it.'), s('Woman', 'ねこのまんがですね。かわいい！', 'A cat manga. How cute!'), s('You', 'ねこがすきですか。', 'Do you like cats?'), s('Woman', 'はい、とてもすきです。いえにいます。', 'Yes, very much. I have one at home.'), s('You', 'なまえはなんですか。', 'What’s its name?'), s('Woman', 'ラーメンです。', 'It’s Ramen.'), s('You', 'えっ、ラーメンですか。おもしろいなまえですね！', 'Ramen? What a fun name!'), s('Woman', 'はい。とてもおおきいねこです。', 'Yes. And a very big cat.')],
+  },
 ];
 
 // Two voices per scene. The main voice plays Mika and other women, and your lines go to whichever voice they don't have.
@@ -197,9 +294,6 @@ export const sceneVoice = (lesson, who) => {
 };
 
 export const extras = [
-  w('ねこ', '猫', 'cat', 1, 'ねこです。', 'It’s a cat.'),
-  w('みせ', '店', 'shop', 2, 'みせはどこですか。', 'Where is the shop?'),
-  w('いぬ', '犬', 'dog', 2, 'いぬです。', 'It’s a dog.'),
   w('ホテル', '', 'hotel', 1, 'ホテルはどこですか。', 'Where is the hotel?'),
   w('パン', '', 'bread', 1, 'パンです。', 'It’s bread.'),
   w('きょう', '今日', 'today', 1, 'きょうです。', 'It’s today.'),
@@ -211,14 +305,20 @@ export const extras = [
   w('やま', '山', 'mountain', 2, 'やまです。', 'It’s a mountain.'),
   w('うみ', '海', 'sea', 1, 'うみです。', 'It’s the sea.'),
   w('ごはん', 'ご飯', 'rice, a meal', 1, 'ごはんをたべます。', 'I’ll have a meal.'),
-  w('ラーメン', '', 'ramen', 1, 'ラーメン、ひとつください。', 'One ramen, please.'),
   w('すし', '寿司', 'sushi', 2, 'すしをたべます。', 'I’ll eat sushi.'),
   w('にく', '肉', 'meat', 2, 'にくはたべません。', 'I don’t eat meat.'),
   w('あさ', '朝', 'morning', 1, 'あさ、コーヒーをのみます。', 'I drink coffee in the morning.'),
   w('よる', '夜', 'night, evening', 1, 'よる、ほんをよみます。', 'I read at night.'),
   w('くるま', '車', 'car', 0, 'くるまでいきます。', 'I’ll go by car.'),
-  w('いえ', '家', 'house', 2, 'いえはあそこです。', 'The house is over there.'),
   w('はな', '花', 'flower', 2, 'はなをかいます。', 'I’ll buy flowers.'),
-  w('えいが', '映画', 'movie', 1, 'にほんのえいがです。', 'It’s a Japanese movie.'),
-  w('おんがく', '音楽', 'music', 1, 'にほんのおんがくです。', 'It’s Japanese music.'),
+  w('ちいさい', '小さい', 'small', 3, 'ちいさいですね。', 'It’s small, isn’t it?'),
+  w('たかい', '高い', 'expensive, high', 2, 'とてもたかいです。', 'It’s very expensive.'),
+  w('やすい', '安い', 'cheap', 2, 'やすいですね！', 'That’s cheap!'),
+  w('あつい', '暑い', 'hot (weather)', 2, 'きょうはあついです。', 'It’s hot today.'),
+  w('さむい', '寒い', 'cold (weather)', 2, 'そとはさむいです。', 'It’s cold outside.'),
+  w('あたらしい', '新しい', 'new', 4, 'あたらしいみせです。', 'It’s a new shop.'),
+  w('じかん', '時間', 'time', 0, 'じかんがありません。', 'There’s no time.'),
+  w('がっこう', '学校', 'school', 0, 'がっこうにいきます。', 'I’m going to school.'),
+  w('しごと', '仕事', 'work', 0, 'しごとがあります。', 'I have work.'),
+  w('てんき', '天気', 'weather', 1, 'いいてんきですね。', 'Nice weather, isn’t it?'),
 ];

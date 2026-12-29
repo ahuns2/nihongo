@@ -62,5 +62,7 @@ document.getElementById('send').onclick = async () => {
     try { await navigator.clipboard.writeText(text); status.textContent = 'Copied. Paste it into a message.'; } catch { status.textContent = 'That didn’t work. A screenshot is fine too.'; }
   }
 };
-show(Math.ceil(lessons.length / 7) - 1);
+// Opens on the week in the link (?week=2), then on the week they've already marked, then on the newest.
+const weeks = Math.ceil(lessons.length / 7), asked = Number(new URLSearchParams(location.search).get('week')), marked = Math.max(0, ...Object.keys(notes).map((id) => Math.ceil((parseInt(id.slice(4), 10) || 0) / 7)));
+show(Math.min(weeks, Math.max(1, asked || marked || weeks)) - 1);
 count();

@@ -1,6 +1,7 @@
 import * as core from './core.js';
 import { lessons, extras, sceneVoice } from './lessons.js';
 import { sets, romaji, choices, hint, pitch, toKatakana } from './kana.js';
+import { numbers, bigNumbers, prices, show as figure, priceChoices } from './numbers.js';
 import * as audio from './audio.js';
 import { illustration } from './art.js';
 import { h, icon, ja, marked } from './ui.js';
@@ -45,6 +46,7 @@ function today() {
       reviews.length && [plural(reviews.length, 'review'), core.minutes(reviews)],
       lesson.kana && [lesson.kana.label, 3],
       [[fresh ? plural(fresh, 'new word') + ', plus ' : 'No new words, just ', ja('span', mark)], fresh ? 2 : 1],
+      lesson.numbers && ['Numbers and prices', 2],
       lesson.ear && lesson.build && [Array.isArray(lesson.ear[0][0]) ? 'Hear the pitch' : 'Ear training', 1],
       lesson.build && ['Build a few sentences', lesson.build.length > 3 ? 2 : 1],
       [lesson.ear && !lesson.build ? 'Ear training and the scene' : 'Read the scene', lesson.build && fresh ? 1 : 2],
@@ -62,6 +64,7 @@ function today() {
     doneToday && lessons[state.day] ? row(['Start the next lesson', h('span.sub.small', { style: 'display:block' }, lessons[state.day].title)], '', () => session()) : null,
     row('Practice hiragana and katakana', '', () => kanaScreen(state.day >= 3 ? 'katakana' : 'hiragana', 'push')),
     core.nextWords(state, 1).length ? row('Learn 5 more words', extraCost(5), () => learnExtras(5)) : null,
+    lessons.findIndex((l) => l.numbers) < state.day ? row('Practice numbers and prices', '2 min', () => { const f = flow(1, today); numberChart((i, l, m, b) => f.draw(0, i, l, m, b), today); }) : null,
     row('Practice speaking', 'Any time', speaking)));
   show(h('div.screen.tabbed', {}, main, tabs('today')));
 }
@@ -198,7 +201,7 @@ function flow(total, exit) {
 function session() {
   const day = state.day, lesson = lessons[day];
   if (state.stepDay !== core.dayKey()) Object.assign(state, { step: 0, stepDay: core.dayKey() });
-  const steps = ['review', lesson.kana && 'kana', lesson.words.length && 'words', lesson.ear && 'ear', 'note', lesson.build && 'build', 'scene'].filter(Boolean);
+  const steps = ['review', lesson.kana && 'kana', lesson.words.length && 'words', lesson.numbers && 'numbers', lesson.ear && 'ear', 'note', lesson.build && 'build', 'scene'].filter(Boolean);
   const f = flow(steps.length, today);
   const next = () => { state.step += 1; save(); run(); };
   const run = () => {
@@ -209,6 +212,7 @@ function session() {
       review: () => reviews(core.due(state).slice(0, core.REVIEW_CAP), at, next),
       kana: () => kanaCheck(lesson.kana, at, next),
       words: () => learn(lesson.words.slice(), at, next),
+      numbers: () => numberChart(at, next),
       ear: () => ear(lesson.ear, at, next),
       note: () => note(lesson.note, at, next, lesson.build ? 'Try it' : 'Read the scene'),
       build: () => build(lesson.build, at, next),
@@ -327,6 +331,34 @@ function learn(list, at, finish) {
       h('footer', {}, button(n + 1 < total ? 'Next word' : 'Continue', () => { core.addWord(state, w); save(); n += 1; step(); }),
         h('div.pair', {}, button('I know this', () => { core.markKnown(state, w.id); save(); n += 1; step(); }, 'plain'), spare ? button('Swap it', () => { list[n] = spare; step(); }, 'plain') : null)));
     say(w.kana);
+  };
+  step();
+}
+
+// Hear the numbers first, then catch prices by ear.
+function numberChart(at, finish) {
+  const chart = (list, wide) => h('div.chart' + (wide ? '.wide' : ''), {}, list.map(([n, kana]) => h('button', { onclick: () => audio.say(kana) }, figure(n), ja('small', kana))));
+  at(0, 'Numbers', h('main', { style: 'padding-top:22px' }, h('h1', { style: 'font-size:28px' }, 'Tap to hear each number'), h('p.sub', { style: 'margin:6px 0 16px' }, 'You only need these to build almost any price.'), chart(numbers), h('div', { style: 'height:6px' }), chart(bigNumbers, true),
+    h('div.rule', {}, h('p', {}, 'Stack them from the biggest down. 1,500 is ', ja('span', 'せん'), ' and ', ja('span', 'ごひゃく'), '.'))), h('footer', {}, button('Listen for prices', () => priceRounds(at, finish))));
+}
+function priceRounds(at, finish) {
+  const queue = prices.map(([n]) => [Math.random(), n]).sort((a, b) => a[0] - b[0]).slice(0, 6).map((x) => x[1]), total = queue.length, again = new Set();
+  const step = () => {
+    const n = queue[0];
+    if (!n) return finish();
+    let picked = false;
+    const left = new Set(queue).size, text = h('p', { role: 'status', style: 'margin-top:20px;min-height:46px' }), go = button('Next', () => step());
+    go.style.visibility = 'hidden';
+    const tiles = priceChoices(n).map((x) => h('button.tile.price', { onclick: (e) => {
+      if (picked) return audio.say(x + '円');
+      picked = true; queue.shift();
+      tiles.find((y) => y.dataset.n === String(n)).classList.add('right');
+      if (x !== n) { e.currentTarget.classList.add('wrong'); if (!again.has(n)) queue.splice(Math.min(2, queue.length), 0, n); again.add(n); }
+      text.replaceChildren(x === n ? 'Right. ' : `It was ¥${figure(n)}. `, ja('span', prices.find(([y]) => y === n)[1] + 'えん'));
+      go.style.visibility = '';
+    }, 'data-n': x }, '¥' + figure(x)));
+    at(1 - left / (total + 1), `${Math.min(total - left + 1, total)} of ${total}`, h('main.center', {}, h('h1', { style: 'font-size:26px;margin-bottom:20px' }, 'What’s the price?'), roundButton('sound', 'Play again', () => audio.say(n + '円'), '.big'), h('div.grid2', {}, tiles), text), h('footer', {}, go));
+    audio.say(n + '円');
   };
   step();
 }

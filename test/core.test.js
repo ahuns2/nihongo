@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '../js/core.js';
 import { lessons, extras } from '../js/lessons.js';
+import { prices, priceChoices } from '../js/numbers.js';
 import { sets, choices, romaji, pitch, beats, hint } from '../js/kana.js';
 
 test('kana sets are complete and named', () => {
@@ -66,13 +67,16 @@ test('every sentence can be built from its pieces', () => {
 });
 test('from week 2, scenes and sentences only use words you have met', () => {
   // Set phrases, names and small words that a scene translates or a note explains.
-  const free = 'いらっしゃいませ よろしくおねがいします おねがいします おねがい はじめまして ございます じょうず いいです いきましょう メロンパン じゃあ なん ミカ さん サム うん あっ です ます ません ね は が を に で も の か 、 。 ！ ？ …'.split(' ');
+  const free = 'いらっしゃいませ よろしくおねがいします おねがいします おねがい はじめまして ございます じょうず いいです いきましょう メロンパン じゃあ なん よ えっ クロ せんえん さんびゃくえん ろっぴゃくえん よんひゃくえん ミカ さん サム うん あっ です ます ません ね は が を に で も の か 、 。 ！ ？ …'.split(' ');
   const met = [...extras.filter((w) => w.kana === 'パン').map((w) => w.kana)];
   for (const [i, l] of lessons.entries()) {
     met.push(...l.words.map((w) => w.kana));
     if (i < 7) continue;
-    const stems = met.filter((x) => x.endsWith('ます')).map((x) => x.slice(0, -2) + 'ません');
+    const stems = met.flatMap((x) => (x.endsWith('ます') ? ['ません', 'ました', 'ませんでした'].map((e) => x.slice(0, -2) + e) : x.endsWith('い') ? [x.slice(0, -1) + 'くない'] : []));
     const known = [...met, ...stems, ...free].sort((a, b) => b.length - a.length);
     for (const x of [...l.scene, ...(l.build ?? [])]) { let rest = x.jp.replaceAll('{me}', 'サム'); for (const k of known) rest = rest.replaceAll(k, ' '); assert.equal(rest.trim(), '', `${l.title}: ${x.jp}`); }
   }
+});
+test('price questions have four different answers', () => {
+  for (const [n] of prices) for (let i = 0; i < 20; i++) { const c = priceChoices(n); assert.equal(new Set(c).size, 4); assert.ok(c.includes(n)); }
 });
