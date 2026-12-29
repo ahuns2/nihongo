@@ -57,3 +57,22 @@ test('kana practice puts the ones you miss first', () => {
   core.markKana(s, 'ぬ', true); core.markKana(s, 'ぬ', true); assert.equal(s.weak['ぬ'], undefined);
   assert.equal(new Set(core.practiceKana(s, sets.hiragana, 99)).size, 46);
 });
+test('every sentence can be built from its pieces', () => {
+  for (const l of lessons) for (const x of l.build ?? []) {
+    assert.equal(x.jp, x.parts.join('') + '。');
+    for (const other of x.also) assert.deepEqual(other.split(' ').sort(), [...x.parts].sort());
+    assert.ok(x.extra.every((e) => !x.parts.includes(e)), x.jp); assert.equal(new Set(x.parts).size, x.parts.length, x.jp);
+  }
+});
+test('from week 2, scenes and sentences only use words you have met', () => {
+  // Set phrases, names and small words that a scene translates or a note explains.
+  const free = 'いらっしゃいませ よろしくおねがいします おねがいします おねがい はじめまして ございます じょうず いいです いきましょう メロンパン じゃあ なん ミカ さん サム うん あっ です ます ません ね は が を に で も の か 、 。 ！ ？ …'.split(' ');
+  const met = [...extras.filter((w) => w.kana === 'パン').map((w) => w.kana)];
+  for (const [i, l] of lessons.entries()) {
+    met.push(...l.words.map((w) => w.kana));
+    if (i < 7) continue;
+    const stems = met.filter((x) => x.endsWith('ます')).map((x) => x.slice(0, -2) + 'ません');
+    const known = [...met, ...stems, ...free].sort((a, b) => b.length - a.length);
+    for (const x of [...l.scene, ...(l.build ?? [])]) { let rest = x.jp.replaceAll('{me}', 'サム'); for (const k of known) rest = rest.replaceAll(k, ' '); assert.equal(rest.trim(), '', `${l.title}: ${x.jp}`); }
+  }
+});

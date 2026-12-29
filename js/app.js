@@ -40,17 +40,21 @@ function today() {
   const top = h('div.arttop', {}, h('div', { html: illustration(artDay, lessons[artDay].title) }), roundButton('settings', 'Settings', settings, '.r'));
   const main = h('main.withart', {}, top);
   if (lesson) {
-    const mins = Math.round((reviews.length ? core.minutes(reviews) : 0) + (lesson.kana ? 3 : 0) + 4);
-    main.append(h('h1', {}, lesson.title), h('p.sub', { style: 'margin:6px 0 8px' }, `${weekday}’s session, about ${mins} minutes`),
-      h('div.rows', {},
-        reviews.length ? row(plural(reviews.length, 'review'), core.minutes(reviews) + ' min') : null,
-        lesson.kana ? row(lesson.kana.label, '3 min') : null,
-        row([plural(lesson.words.length, 'new word') + ', plus ', ja('span', lesson.note.mark)], '2 min'),
-        row(lesson.ear ? 'Ear training and the scene' : 'Read the scene', '2 min')),
+    const mark = [...lesson.note.mark].length === 3 && !lesson.words.length ? [...lesson.note.mark].join(', ') : lesson.note.mark, fresh = lesson.words.length;
+    const parts = [
+      reviews.length && [plural(reviews.length, 'review'), core.minutes(reviews)],
+      lesson.kana && [lesson.kana.label, 3],
+      [[fresh ? plural(fresh, 'new word') + ', plus ' : 'No new words, just ', ja('span', mark)], fresh ? 2 : 1],
+      lesson.ear && lesson.build && [Array.isArray(lesson.ear[0][0]) ? 'Hear the pitch' : 'Ear training', 1],
+      lesson.build && ['Build a few sentences', lesson.build.length > 3 ? 2 : 1],
+      [lesson.ear && !lesson.build ? 'Ear training and the scene' : 'Read the scene', lesson.build && fresh ? 1 : 2],
+    ].filter(Boolean);
+    main.append(h('h1', {}, lesson.title), h('p.sub', { style: 'margin:6px 0 8px' }, `${weekday}’s session, about ${parts.reduce((n, x) => n + x[1], 0)} minutes`),
+      h('div.rows', {}, parts.map(([label, m]) => row(label, m + ' min'))),
       h('div.gap', {}, button(state.stepDay === core.dayKey() && state.step > 0 ? 'Continue' : 'Start', () => session())));
   } else {
-    main.append(h('h1', {}, doneToday ? 'Done for today' : 'Week 1 is finished'),
-      h('p.sub', { style: 'margin:6px 0 14px' }, doneToday ? tomorrowText() : 'Your reviews keep coming back here until week 2 is added.'),
+    main.append(h('h1', {}, doneToday ? 'Done for today' : `Week ${lessons.length / 7} is finished`),
+      h('p.sub', { style: 'margin:6px 0 14px' }, doneToday ? tomorrowText() : `Your reviews keep coming back here until week ${lessons.length / 7 + 1} is added.`),
       reviews.length ? button(`Review ${plural(reviews.length, 'item')}`, () => reviewOnly()) : '');
   }
   main.append(h('h2', {}, 'If you have longer'), h('div.rows', {},
@@ -67,7 +71,8 @@ const extraCost = (n) => `Tomorrow: ${core.minutes([...core.due(state, new Date(
 function read() {
   const open = Math.min(state.day + 1, lessons.length);
   show(h('div.screen.tabbed', {}, h('main', {}, h('h1', {}, 'Read'), h('p.sub.gap', {}, 'Scenes open up as you reach them.'),
-    h('div.rows.gap', {}, lessons.slice(0, open).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => scene(i, { exit: read }))))), tabs('read')));
+    // The week you're in comes first.
+    [...Array(Math.ceil(open / 7)).keys()].reverse().map((week) => [h('h2', {}, `Week ${week + 1}`), h('div.rows', {}, lessons.slice(week * 7, Math.min(open, week * 7 + 7)).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => scene(week * 7 + i, { exit: read }))))])), tabs('read')));
 }
 
 function words() {
@@ -193,7 +198,7 @@ function flow(total, exit) {
 function session() {
   const day = state.day, lesson = lessons[day];
   if (state.stepDay !== core.dayKey()) Object.assign(state, { step: 0, stepDay: core.dayKey() });
-  const steps = ['review', lesson.kana && 'kana', 'words', lesson.ear && 'ear', 'note', 'scene'].filter(Boolean);
+  const steps = ['review', lesson.kana && 'kana', lesson.words.length && 'words', lesson.ear && 'ear', 'note', lesson.build && 'build', 'scene'].filter(Boolean);
   const f = flow(steps.length, today);
   const next = () => { state.step += 1; save(); run(); };
   const run = () => {
@@ -205,7 +210,8 @@ function session() {
       kana: () => kanaCheck(lesson.kana, at, next),
       words: () => learn(lesson.words.slice(), at, next),
       ear: () => ear(lesson.ear, at, next),
-      note: () => note(lesson.note, at, next),
+      note: () => note(lesson.note, at, next, lesson.build ? 'Try it' : 'Read the scene'),
+      build: () => build(lesson.build, at, next),
       scene: () => scene(day, { exit: today, finish: next }),
     })[steps[i]]();
   };
@@ -326,35 +332,70 @@ function learn(list, at, finish) {
 }
 
 function ear(pairs, at, finish) {
+  // Pitch pairs are two [clip, kana, accent, meaning] entries. Length pairs are four strings.
+  const sides = (p) => (Array.isArray(p[0]) ? p.map(([clip, kana, accent, en]) => ({ clip, en, face: () => pitchLine(kana, accent), said: `“${en}”` })) : [0, 2].map((i) => ({ clip: p[i], en: p[i + 1], face: () => ja('span', p[i]), said: p[i] })));
+  const byPitch = Array.isArray(pairs[0][0]);
   const rounds = pairs.flatMap((p) => [p, p]).sort(() => Math.random() - 0.5).slice(0, 5);
   let n = 0;
   const step = () => {
     if (n >= rounds.length) return finish();
-    const [a, aEn, b, bEn] = rounds[n], target = Math.random() < 0.5 ? a : b;
+    const [a, b] = sides(rounds[n]), target = Math.random() < 0.5 ? a : b;
     let picked = false;
     const text = h('p', { role: 'status', style: 'margin-top:20px;min-height:46px' });
     const go = button('Next', () => { n += 1; step(); }); go.style.visibility = 'hidden';
-    const tile = (jp, en) => h('button.tile.word', { onclick: (e) => {
-      if (picked) return audio.say(jp);
+    const tile = (x) => h('button.tile.word', { onclick: (e) => {
+      if (picked) return audio.say(x.clip);
       picked = true;
-      e.currentTarget.classList.add(jp === target ? 'right' : 'wrong');
-      if (jp !== target) (jp === a ? right : left).classList.add('right');
-      text.textContent = `${jp === target ? 'Right. ' : `It was ${target}. `}Tap each one to hear them again.`;
+      e.currentTarget.classList.add(x === target ? 'right' : 'wrong');
+      if (x !== target) (x === a ? right : left).classList.add('right');
+      text.textContent = `${x === target ? 'Right. ' : `It was ${target.said}. `}Tap each one to hear them again.`;
       go.style.visibility = '';
-    } }, ja('span', jp), h('small', {}, en));
-    const left = tile(a, aEn), right = tile(b, bEn);
-    at(n / rounds.length, `${n + 1} of ${rounds.length}`, h('main.center', {}, h('h1', { style: 'font-size:26px;margin-bottom:20px' }, 'Which one do you hear?'), roundButton('sound', 'Play again', () => audio.say(target), '.big'), h('div.grid2', {}, left, right), text),
+    } }, x.face(), h('small', {}, x.en));
+    const left = tile(a), right = tile(b);
+    at(n / rounds.length, `${n + 1} of ${rounds.length}`, h('main.center', {}, h('h1', { style: 'font-size:26px;margin-bottom:20px' }, 'Which one do you hear?'), byPitch && n === 0 ? h('p.sub.small', { style: 'margin:-10px 0 18px;text-wrap:balance' }, 'Same sounds, different pitch. Listen for whether it starts high or low.') : null, roundButton('sound', 'Play again', () => audio.say(target.clip), '.big'), h('div.grid2', {}, left, right), text),
       h('footer', {}, go, button('Skip ear training', finish, 'plain')));
-    audio.say(target);
+    audio.say(target.clip);
   };
   step();
 }
 
-function note(n, at, finish) {
+// Tap the pieces into order. A wrong try plays the sentence, so the second try is a listening exercise.
+function build(list, at, finish) {
+  let n = 0;
+  const step = () => {
+    const item = list[n];
+    if (!item) return finish();
+    const answers = [item.parts.join(' '), ...item.also], bank = [...item.parts, ...item.extra].map((text, id) => ({ text, id })).sort(() => Math.random() - 0.5);
+    if (answers.includes(bank.slice(0, item.parts.length).map((x) => x.text).join(' '))) bank.reverse();
+    let chosen = [], tries = 0, solved = false;
+    const line = h('div.answer', { 'aria-label': 'Your sentence' }), pool = h('div.pieces'), text = h('p', { role: 'status', style: 'min-height:52px;margin-top:18px' });
+    const main = button('Check', () => {
+      if (solved) { n += 1; return step(); }
+      solved = answers.includes(chosen.map((x) => x.text).join(' '));
+      tries += 1;
+      if (!solved && tries > 1) { chosen = item.parts.map((x) => bank.find((y) => y.text === x)); solved = true; text.textContent = 'It goes like this.'; }
+      else text.textContent = solved ? 'Right.' : 'Not quite. Listen, then move the pieces.';
+      line.classList.toggle('right', solved);
+      if (solved) main.textContent = n + 1 < list.length ? 'Next' : 'Continue';
+      draw(); audio.say(item.jp);
+    });
+    const piece = (x, used) => ja('button.piece', x.text, { onclick: () => { if (solved) return audio.say(item.jp); chosen = used ? chosen.filter((y) => y !== x) : [...chosen, x]; text.textContent = ''; draw(); } });
+    const draw = () => {
+      line.replaceChildren(...chosen.map((x) => piece(x, true)));
+      pool.replaceChildren(...bank.map((x) => { const p = piece(x, false); if (chosen.includes(x) || solved) { p.disabled = true; p.classList.toggle('gone', chosen.includes(x)); } return p; }));
+      main.disabled = !chosen.length;
+    };
+    draw();
+    at(n / list.length, `${n + 1} of ${list.length}`, h('main', { style: 'padding-top:26px' }, h('p.sub.small', {}, 'Put this together'), h('h1', { style: 'font-size:28px;margin-top:6px' }, item.en), line, pool, text), h('footer', {}, main));
+  };
+  step();
+}
+
+function note(n, at, finish, nextLabel) {
   at(0, n.ru ? 'Grammar' : 'Good to know', h('main', { style: 'padding-top:22px' }, ja('p.' + (n.mark.length > 2 ? 'fit8' : 'glyph'), n.mark, { style: 'font-weight:700;line-height:1.1;margin-bottom:12px' }), h('h1', { style: 'font-size:26px' }, n.title),
     h('div.rule', {}, h('button', { style: 'text-align:left', onclick: () => /[／]/.test(n.jp) || say(n.jp, { force: true }) }, marked(fill(n.jp), n.hit), h('span.sub', {}, fill(n.en)))),
     h('div.rule', {}, n.ru ? h('p', { lang: 'ru', style: 'font-size:24px;font-weight:500;margin-bottom:10px' }, fill(n.ru)) : null, n.text.map((x, i) => h('p', { style: i ? 'margin-top:12px' : '' }, fill(x))))),
-  h('footer', {}, button('Read the scene', finish)));
+  h('footer', {}, button(nextLabel, finish)));
 }
 
 function scene(day, { exit, finish }) {

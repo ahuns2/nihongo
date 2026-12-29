@@ -19,37 +19,41 @@ const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 
 export const yomigana = (kana, accent) => '^' + beats(kana).map((b, i) => b + (i + 1 === accent ? '!' : '')).join('');
 
 // Listening pairs that aren't lesson words. きて is the て form of くる, accent 1.
-const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2 };
+const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさん: 0, おばあさん: 2, おじさん: 0, おじいさん: 2, とり: 0, とおり: 3, ここ: 0, こうこう: 0, おと: 2, おっと: 0 };
 
 // Every clip the app can ask for. The key is the text, or "puck|text" for the second voice.
 export function script(name = 'サム') {
   const lines = new Map();
-  const add = (text, accent, voice = null) => {
+  const add = (text, accent, voice = null, reading) => {
     if (!text || /[／]/.test(text)) return;
     const t = text.replaceAll('{me}', name), key = voice ? `${voice}|${t}` : t, old = lines.get(key);
     if (old && accent !== undefined && old.accent !== undefined && old.accent !== accent) throw new Error(`${t} is needed with two different pitches`);
-    lines.set(key, { key, text: t, accent: accent ?? old?.accent, voice });
+    lines.set(key, { key, text: t, reading: reading ?? t, accent: accent ?? old?.accent, voice });
   };
   for (const w of [...lessons.flatMap((l) => l.words), ...extras]) { add(w.kana, w.accent); add(w.ex); }
   for (const l of lessons) {
     add(l.note?.jp); l.scene.forEach((x) => add(x.jp, undefined, sceneVoice(l, x.who)));
-    for (const [a, , b] of l.ear ?? []) for (const x of [a, b]) add(x, earPitch[x]);
+    l.build?.forEach((x) => add(x.jp));
+    for (const p of l.ear ?? []) {
+      if (Array.isArray(p[0])) p.forEach(([clip, kana, accent]) => add(clip, accent, null, kana));
+      else [p[0], p[2]].forEach((x) => add(x, earPitch[x]));
+    }
   }
   Object.values(sets).flat().forEach((k) => add(toKatakana(k), 1)); // sent with a reading, so ハ can't come out as “wa”
   add('すみません、えきはどこですか。');
   return [...lines.values()];
 }
 
-async function synthesize({ text, accent }, voice, tries = 5) {
+async function synthesize({ text, reading, accent }, voice, tries = 5) {
   // Google only takes a pitch for words written in kanji, so a word is sent as a stand-in kanji with our reading attached.
   const input = { text: accent === undefined ? text : STAND_IN };
-  if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: STAND_IN, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(text, accent) }] };
+  if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: STAND_IN, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(reading, accent) }] };
   const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_TTS_KEY ?? 'added-by-the-environment' },
     body: JSON.stringify({ input, voice: { languageCode: 'ja-JP', name: `ja-JP-Chirp3-HD-${voice}` }, audioConfig: { audioEncoding: 'LINEAR16' } }),
   });
   const body = await res.json();
-  if (res.status === 429 && tries) { await new Promise((r) => setTimeout(r, 15_000)); return synthesize({ text, accent }, voice, tries - 1); } // too many this minute
+  if (res.status === 429 && tries) { await new Promise((r) => setTimeout(r, 15_000)); return synthesize({ text, reading, accent }, voice, tries - 1); } // too many this minute
   if (!res.ok) throw new Error(`Google said ${res.status} for “${text}”: ${body.error?.message}`);
   return Buffer.from(body.audioContent, 'base64');
 }

@@ -17,7 +17,7 @@ beat=lambda k:re.findall('.[ゃゅょャュョァィゥェォ]?',k)
 out=[]
 for l,x in zip(lines,wavs):
     st=rec.create_stream();st.accept_waveform(16000,np.concatenate([np.zeros(6400,np.float32),x,np.zeros(6400,np.float32)]));rec.decode_stream(st);heard=st.result.text
-    s=parselmouth.Sound(x.astype(float),16000);n=len(beat(l['text']));info='';bad=''
+    s=parselmouth.Sound(x.astype(float),16000);n=len(beat(l['reading']));info='';bad=''
     if l.get('accent') is not None and n>1:
         p=s.to_pitch_ac(time_step=.005,pitch_floor=65,pitch_ceiling=500);f=p.selected_array['frequency'];t=p.xs();i=s.to_intensity(time_step=.005)
         lv=np.array([i.get_value(q) for q in t]);on=np.where(lv>np.nanmax(lv)-28)[0];a,b=t[on[0]],t[on[-1]];c=[]
@@ -27,7 +27,7 @@ for l,x in zip(lines,wavs):
         if A in(0,n): ok=not np.nanmax(d)>3.5
         else: ok=not np.all(np.isnan(d)) and np.nanmax(d)>1.5 and np.nanargmax(d)+1 in(A,A+1)
         bad='' if ok else 'PITCH'
-    out.append((l['key'],l.get('accent'),round(len(x)/16000,2),heard,info,bad))
+    out.append((l['key']+('' if l['reading']==l['text'].replace('。','。') else '('+l['reading']+')'),l.get('accent'),round(len(x)/16000,2),heard,info,bad))
 kana=[o for o in out if len(beat(o[0]))==1]
 print('KANA',' '.join(f'{o[0]}={o[3]}({o[2]})' for o in kana))
 for o in out:
