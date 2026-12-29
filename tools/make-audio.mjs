@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { lessons, extras } from '../js/lessons.js';
 import { beats, sets, toKatakana } from '../js/kana.js';
 
+const STAND_IN = '箸';
 const LIMIT = 50_000; // characters in one run, far below the free monthly million
 const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 0 ? null : process.argv[i + 1] ?? ''; };
 
@@ -34,8 +35,9 @@ export function script(name = 'サム') {
 }
 
 async function synthesize({ text, accent }, voice) {
-  const input = { text };
-  if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: text, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(text, accent) }] };
+  // Google only takes a pitch for words written in kanji, so a word is sent as a stand-in kanji with our reading attached.
+  const input = { text: accent === undefined ? text : STAND_IN };
+  if (accent !== undefined) input.customPronunciations = { pronunciations: [{ phrase: STAND_IN, phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA', pronunciation: yomigana(text, accent) }] };
   const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_TTS_KEY ?? 'added-by-the-environment' },
     body: JSON.stringify({ input, voice: { languageCode: 'ja-JP', name: `ja-JP-Chirp3-HD-${voice}` }, audioConfig: { audioEncoding: 'LINEAR16' } }),
