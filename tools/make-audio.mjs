@@ -2,7 +2,7 @@
 //   node tools/make-audio.mjs --count                 what it would send, without calling Google
 //   node tools/make-audio.mjs --samples <folder>      the same few lines in several voices, to choose one
 //   node tools/make-audio.mjs --make                  every clip that doesn't exist yet
-//   node tools/make-audio.mjs --redo 'かさ,puck|はい。'  make these again (each take comes out a little different)
+//   node tools/make-audio.mjs --redo 'かさ,zephyr|はい。'  make these again (each take comes out a little different)
 // The key is added by the cloud environment. Elsewhere, set GOOGLE_TTS_KEY. Never put a key in this folder: it's public.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import { beats, sets, toHiragana, toKatakana } from '../js/kana.js';
 import { numbers, bigNumbers, prices } from '../js/numbers.js';
 
 const STAND_IN = '箸';
-const VOICES = { main: 'Zephyr', puck: 'Puck' };
+const VOICES = { main: 'Puck', zephyr: 'Zephyr', charon: 'Charon' };
 const LIMIT = 50_000; // characters in one run, far below the free monthly million
 const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 0 ? null : process.argv[i + 1] ?? ''; };
 
@@ -26,7 +26,7 @@ const earPitch = { きて: 1, きって: 0, ビル: 1, ビール: 1, おばさ�
 // Words written with は but said “wa”. A reading is taken literally, so these need the sound spelled out.
 export const spoken = { こんにちは: 'こんにちわ', こんばんは: 'こんばんわ', ヲ: 'オ' };
 // Spelled-out readings say every vowel in full, but in ます, すき and ふくろ the u nearly disappears. These go as normal text.
-export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。', ふく: '服。', くすり: '薬。', ちかい: '近い。', くつ: '靴。', ひと: 'ひと。', くさ: 'くさ。', ちから: 'ちから。', ううん: 'ううん。' /* then tools/make-uun.py */, おなかすいた: 'お腹すいた。' };
+export const natural = { かいます: '買います。', たべます: '食べます。', のみます: '飲みます。', いります: '要ります。', いきます: '行きます。', します: 'します。', よみます: '読みます。', います: 'います。', あります: 'あります。', みます: '見ます。', すき: '好き。', ふくろ: '袋。', ふく: '服。', くすり: '薬。', ちかい: '近い。', くつ: '靴。', ひと: 'ひと。', くさ: 'くさ。', ちから: 'ちから。', ン: 'んー。', ううん: 'ううん。' /* then tools/make-uun.py */, おなかすいた: 'お腹すいた。' };
 
 // The same goes for any i or u squeezed between two quiet consonants, as in くさ or タクシー. The last list isn't in the
 // pitch dictionary, so Google reads those by itself and check-audio.py compares the melody with ours.
@@ -52,7 +52,7 @@ export const sent = {
   '600円': 'ろっぴゃくえん', '3000円': 'さんぜんえん',
 };
 
-// Every clip the app can ask for. The key is the text, or "puck|text" for the second voice.
+// Every clip the app can ask for. The key is the text, or "zephyr|text" and "charon|text" for the other voices in scenes.
 export function script(name = 'サム') {
   const lines = new Map();
   const add = (text, accent, voice = null, reading) => {
@@ -119,19 +119,24 @@ async function main() {
   const path = new URL('../audio/', import.meta.url).pathname, manifest = JSON.parse(readFileSync(path + 'manifest.json'));
   const todo = all.filter((x) => (redo.length ? redo.includes(x.key) : !manifest[x.key] || !existsSync(path + manifest[x.key])));
   if (size(todo) > LIMIT) throw new Error(`${size(todo)} characters is over the ${LIMIT} limit`);
-  const queue = todo.slice();
+  const queue = todo.slice(), failed = [];
   try {
     await Promise.all(Array.from({ length: 5 }, async () => {
       for (let line; (line = queue.shift());) {
-        const wav = await synthesize(line, VOICES[line.voice ?? 'main']);
-        const file = createHash('sha256').update(wav).digest('hex').slice(0, 12) + '.m4a', old = manifest[line.key];
-        encode(wav, path + file); manifest[line.key] = file;
+        let file; const old = manifest[line.key];
+        for (let tries = 1; !file; tries++) { // very short sounds sometimes come back silent
+          const wav = await synthesize(line, VOICES[line.voice ?? 'main']), name = createHash('sha256').update(wav).digest('hex').slice(0, 12) + '.m4a';
+          try { encode(wav, path + name); file = name; } catch (e) { if (tries === 6) { failed.push(line.key); break; } }
+        }
+        if (!file) continue;
+        manifest[line.key] = file;
         if (old && old !== file && !Object.values(manifest).includes(old)) rmSync(path + old, { force: true });
       }
     }));
   } finally {
     writeFileSync(path + 'manifest.json', JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1) + '\n');
   }
-  console.log(`${todo.length} clips, ${size(todo)} characters. Now bump VERSION in sw.js.`);
+  if (failed.length) console.log('No sound for:', failed.join(' '));
+  console.log(`${todo.length - failed.length} clips, ${size(todo)} characters. Now bump VERSION in sw.js.`);
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) main().catch((e) => { console.error(e.message); process.exitCode = 1; });

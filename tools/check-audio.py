@@ -26,7 +26,7 @@ for l,x in zip(lines,wavs):
     st=rec.create_stream();st.accept_waveform(16000,np.concatenate([np.zeros(6400,np.float32),x,np.zeros(6400,np.float32)]));rec.decode_stream(st);heard=st.result.text
     s=parselmouth.Sound(x.astype(float),16000);n=len(beat(l['reading']));info='';bad=''
     if l.get('accent') is not None and n>1:
-        p=s.to_pitch_ac(time_step=.005,pitch_floor=65,pitch_ceiling=500);f=p.selected_array['frequency'];t=p.xs();i=s.to_intensity(time_step=.005)
+        p=s.to_pitch_ac(time_step=.005,pitch_floor=65,pitch_ceiling=500 if l['key'].startswith('zephyr') else 280);f=p.selected_array['frequency'];t=p.xs();i=s.to_intensity(time_step=.005)
         lv=np.array([i.get_value(q) for q in t]);on=np.where(lv>np.nanmax(lv)-28)[0];a,b=t[on[0]],t[on[-1]];c=[]
         for k in range(n):
             m=(t>=a+(b-a)*(k+.25)/n)&(t<a+(b-a)*(k+1)/n)&(f>0);c.append(12*np.log2(np.median(f[m])/200) if m.any() else np.nan)

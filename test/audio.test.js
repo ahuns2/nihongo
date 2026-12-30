@@ -17,9 +17,9 @@ test('every line has a clip in the app', () => {
   assert.deepEqual(script().filter((x) => !clips[x.key]).map((x) => x.key), []);
   assert.ok(Object.values(clips).every((f) => existsSync(new URL('../audio/' + f, import.meta.url))));
 });
-test('two different voices speak in every scene', () => {
-  for (const l of lessons) for (const other of new Set(l.scene.map((x) => x.who).filter((w) => w !== 'You' && w !== 'Ken' || !l.scene.some((x) => x.who === 'Mika'))))
-    if (other !== 'You') if (other !== 'Kuro') assert.notEqual(sceneVoice(l, other), sceneVoice(l, 'You'), l.title);
+test('you always have the main voice, and nobody you talk to shares it', () => {
+  for (const l of lessons) for (const who of new Set(l.scene.map((x) => x.who))) assert.equal(sceneVoice(l, who) === null, who === 'You', `${l.title}: ${who}`);
+  for (const l of lessons) if (l.scene.some((x) => x.who === 'Mika')) assert.notEqual(sceneVoice(l, 'Mika'), sceneVoice(l, 'Ken'));
 });
 test('は is sent so it can’t come out as “ha” where it should be “wa”', async () => {
   const { sent, spoken } = await import('../tools/make-audio.mjs');

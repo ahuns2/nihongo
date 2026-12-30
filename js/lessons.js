@@ -447,12 +447,8 @@ export const lessons = [
 export const weekOf = (day) => Math.min(3, Math.floor(day / 7));
 export const weekCount = weekOf(lessons.length - 1) + 1;
 
-// Two voices per scene. The main voice plays Mika and other women, and your lines go to whichever voice they don't have.
-export const second = 'puck';
-export const sceneVoice = (lesson, who) => {
-  const women = ['Mika', 'Woman'], main = women.includes(who) || (who === 'You' && !lesson.scene.some((l) => women.includes(l.who)));
-  return main ? null : second;
-};
+// Your lines are always in the main voice (null), the same one that says the words. Ken and Kuro share one, and everyone else has the third.
+export const sceneVoice = (lesson, who) => (who === 'You' ? null : ['Ken', 'Kuro'].includes(who) ? 'charon' : 'zephyr');
 
 export const extras = [
   w('ホテル', '', 'hotel', 1, 'ホテルはどこですか。', 'Where is the hotel?'),

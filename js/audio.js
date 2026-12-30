@@ -10,7 +10,7 @@ if (globalThis.speechSynthesis) { readVoices(); speechSynthesis.addEventListener
 export const japaneseVoice = () => {
   readVoices();
   const ja = voices.filter((v) => v.lang.replace('_', '-').startsWith('ja'));
-  return ja.find((v) => /premium|enhanced/i.test(v.name + v.voiceURI)) ?? ja.find((v) => /kyoko|o-ren/i.test(v.name)) ?? ja[0] ?? null;
+  return ja.find((v) => /otoya|hattori/i.test(v.name)) ?? ja.find((v) => /premium|enhanced/i.test(v.name + v.voiceURI)) ?? ja.find((v) => /kyoko|o-ren/i.test(v.name)) ?? ja[0] ?? null;
 };
 
 // 'normal' and 'relaxed' are the everyday speeds. 'slow' is the snail button.
