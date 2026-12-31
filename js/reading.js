@@ -34,3 +34,7 @@ export function pile(state, options, random = Math.random) {
   const rank = (w) => random() - (beats(w.kana).some((b) => state.weak[b]) ? 0.4 : 0) + (state.read.includes(w.id) ? 2 : 0);
   return pool(options).map((w) => [rank(w), w]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 }
+
+// What to learn after the lesson words. The most useful come first, and the rest are mixed so lookalike topics don't arrive together.
+const useful = 'まえ パスポート たまご まいにち くち チケット うえ やさい タクシー こども にちようび テレビ あたま くうこう しお ちず たべもの おとこ カード あし スーパー おかあさん でぐち ゲーム はこ のみもの なかま ビール した にもつ みみ しつもん サイズ おんな まど いりぐち アイス きんようび カメラ おとうさん こうえん かぎ うしろ ニュース て てがみ りょこう スマホ さとう いのち おんせん シャワー ゆめ かお ぎんこう レジ うそ とけい せかい カレー おねえさん ちかてつ ひみつ シャツ くだもの かぜ しんかんせん ちから ドア りょかん こころ あさごはん アプリ にわ たんじょうび'.split(' ');
+export const learnNext = [...useful.map((k) => readingWords.find((w) => w.kana === k)).filter(Boolean), ...readingWords.map((w, i) => [(i * 37) % readingWords.length, w]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).filter((w) => !useful.includes(w.kana))];

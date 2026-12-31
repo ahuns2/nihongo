@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '../js/core.js';
-import { lessons, extras, chatLines, weekOf, weekCount } from '../js/lessons.js';
+import { lessons, extras, chatLines, gists, weekOf, weekCount } from '../js/lessons.js';
 import { prices, priceChoices } from '../js/numbers.js';
+import { spaced } from '../js/spaces.js';
 import { sets, choices, romaji, pitch, beats, hint } from '../js/kana.js';
 
 test('kana sets are complete and named', () => {
@@ -36,10 +37,42 @@ test('a new word comes back tomorrow, then spreads out', () => {
   for (let i = 0; i < 5; i++) { core.grade(s, key, 'knew', t); const gap = (s.cards[key].due - t) / 864e5; assert.ok(gap > last, `${gap} > ${last}`); last = gap; t = new Date(s.cards[key].due); }
   core.grade(s, key, 'forgot', t); assert.ok((s.cards[key].due - t) / 864e5 < last);
 });
-test('missed kana return tomorrow, known kana wait', () => {
+test('missed kana return tomorrow, known kana never do', () => {
   const s = core.blank(), now = new Date(2026, 0, 5, 9);
-  core.grade(s, 'k:ぬ', 'forgot', now); core.grade(s, 'k:あ', 'easy', now);
-  assert.deepEqual(core.due(s, now, 1), ['k:ぬ']); assert.equal(core.due(s, now).length, 0);
+  core.gradeKana(s, 'ぬ', false, now); core.gradeKana(s, 'あ', true, now);
+  assert.deepEqual(core.due(s, now, 1), ['k:ぬ']); assert.equal(core.due(s, now, 9999).length, 1); assert.ok(s.kana['あ']);
+  core.gradeKana(s, 'ぬ', true, now); assert.ok(s.cards['k:ぬ']); core.gradeKana(s, 'ぬ', true, now); assert.ok(!s.cards['k:ぬ'] && s.kana['ぬ']);
+});
+test('a word is tested by ear, then out loud, then from the page', () => {
+  const s = core.blank(), w = lessons[0].words[0], key = 'w:' + w.id, now = new Date(2026, 0, 5, 21); core.addWord(s, w, now);
+  const asked = []; let t = core.startOfDay(1, now);
+  for (let i = 0; i < 4; i++) { asked.push(core.promptFor(s.cards[key])); core.grade(s, key, 'knew', t); t = new Date(s.cards[key].due); }
+  assert.deepEqual(asked, ['hear', 'say', 'read', 'hear']);
+  assert.ok((t - now) / 864e5 > 7);
+});
+test('each day fills up to your number of words, without taking from coming lessons', () => {
+  const s = core.blank(), now = new Date(2026, 0, 5, 9), today = core.todaysWords(s, now), later = new Set(lessons.slice(1).flatMap((l) => l.words.map((w) => w.id)));
+  assert.equal(today.length, 8); assert.deepEqual(today.slice(0, 3), lessons[0].words); assert.ok(today.every((w) => !later.has(w.id)));
+  today.slice(0, 5).forEach((w) => core.addWord(s, w, now)); assert.equal(core.todaysWords(s, now).length, 3); assert.equal(core.fresh(s, now).length, 5);
+  s.settings.pace = 3; assert.equal(core.todaysWords(core.blank(), now).length, 8);
+  // Two months at 8 a day.
+  const t = core.blank(); let n = 0; for (let d = 0; d < 60; d++) { const day = new Date(2026, 0, 5 + d, 9); const w = core.todaysWords(t, day); n += w.length; w.forEach((x) => core.addWord(t, x, day)); t.stepDay = ''; core.finishLesson(t, day); }
+  assert.ok(n >= 470, String(n));
+});
+test('new words go first when reviews pile up', () => {
+  const s = core.blank(), now = new Date(2026, 0, 20, 9); extras.slice(0, 5).forEach((w) => { core.addWord(s, w, new Date(2026, 0, 1)); core.grade(s, 'w:' + w.id, 'knew', new Date(2026, 0, 2)); });
+  core.addWord(s, extras[9], new Date(2026, 0, 19)); assert.equal(core.due(s, now)[0], 'w:' + extras[9].id);
+});
+test('older progress moves to lighter reviews without losing anything', () => {
+  const s = core.blank(), now = new Date(2026, 0, 5, 9), key = 'w:' + extras[0].id; s.day = 9;
+  core.addWord(s, extras[0], now); core.grade(s, key, 'knew', new Date(2026, 0, 6)); core.grade(s, 'k:あ', 'easy', now); core.grade(s, 'k:ぬ', 'forgot', now); s.weak['ぬ'] = 2;
+  for (const k of ['lighter', 'kana', 'log', 'checks']) delete s[k]; s.settings = { name: 'サム', perDay: 5, sound: true, relaxed: false };
+  const was = s.cards[key].due, m = new Map([['nihongo', JSON.stringify(s)]]), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, a = core.load(store);
+  assert.equal(a.day, 9); assert.equal(a.settings.pace, 8); assert.ok(a.kana['あ'] && !a.cards['k:あ'] && a.cards['k:ぬ']); assert.ok(a.cards[key].due >= was);
+  core.save(a, store); assert.deepEqual(core.load(store), JSON.parse(JSON.stringify(a)));
+});
+test('a session that ends after midnight still counts for the day it began', () => {
+  const s = core.blank(); s.stepDay = core.dayKey(new Date(2026, 0, 5)); core.finishLesson(s, new Date(2026, 0, 6, 0, 10)); assert.equal(s.lastDone, '2026-1-5');
 });
 test('saving round-trips and bad data starts fresh', () => {
   const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
@@ -49,7 +82,7 @@ test('saving round-trips and bad data starts fresh', () => {
 });
 test('extra words skip what you have', () => {
   const s = core.blank(), first = core.nextWords(s, 5);
-  assert.equal(first[0].kana, 'すみません'); core.markKnown(s, first[0].id);
+  assert.equal(first[0], extras[0]); s.day = 2; assert.equal(core.nextWords(s, 1)[0], lessons[0].words[0]); s.day = 0; core.markKnown(s, first[0].id);
   assert.notEqual(core.nextWords(s, 5)[0].id, first[0].id);
 });
 test('kana practice puts the ones you miss first', () => {
@@ -91,4 +124,12 @@ test('the manga page shows every line once, and the conversation always has a wa
     for (const [i, text] of all) assert.equal(text.replaceAll('\n', ''), l.scene[i].jp);
   }
   for (const l of lessons.filter((x) => x.chat)) for (const q of l.chat.turns) assert.deepEqual(q.replies.map((r) => r.off), [false, false, true]);
+});
+test('spaces only add spaces, and every scene has a question', () => {
+  for (const x of [...lessons.flatMap((l) => [...l.scene, ...chatLines(l)].map((s) => s.jp)), ...lessons.flatMap((l) => l.words), ...extras].map((x) => x.ex ?? x)) assert.equal(spaced(x).replaceAll(' ', ''), x);
+  lessons.forEach((l, i) => { if (!l.comic && !l.chat) assert.equal(new Set(gists[i]).size, 4, l.title); });
+});
+test('long and short sound pairs differ only in length', async () => {
+  const { script } = await import('../tools/make-audio.mjs'), pitch = new Map(script().map((x) => [x.key, x.accent]));
+  for (const l of lessons) for (const p of l.ear ?? []) if (!Array.isArray(p[0]) && p[0] !== 'うん' && p[0] !== 'とり') assert.equal(pitch.get(p[0]), pitch.get(p[2]), p[0]);
 });
