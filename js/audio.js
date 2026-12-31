@@ -48,8 +48,13 @@ function speak(text, rate) {
 export async function say(text, { slow = false, voice = null } = {}) {
   stop(); session('playback');
   const rate = rates[slow ? 'slow' : everyday];
-  const all = await loadClips(), file = all[voice + '|' + text] ?? all[text];
+  const find = async () => { const all = await loadClips(); return all[voice + '|' + text] ?? all[text]; };
+  const file = await find();
   if (file && await playUrl('audio/' + file, rate.clip)) return true;
+  // An update can replace the clips while the app is open. Get the new list and try once more.
+  clips = null;
+  const newer = await find();
+  if (newer && newer !== file && await playUrl('audio/' + newer, rate.clip)) return true;
   return speak(text, rate.voice);
 }
 

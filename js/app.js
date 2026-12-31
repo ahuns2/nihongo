@@ -27,7 +27,9 @@ const row = (left, side, onclick) => h(onclick ? 'button.row' : 'div.row', { onc
 const fit = (text) => (text.length > 6 ? '.fit8' : text.length > 4 ? '.fit6' : '');
 
 // ---- Tabs ----
+let updated = false; // a new version arrived while a session was open
 function tabs(current) {
+  if (updated) location.reload();
   const items = [['today', 'Today', today], ['read', 'Read', read], ['words', 'Words', words]];
   return h('nav', { 'aria-label': 'Main' }, items.map(([id, label, go]) => h('button', { onclick: () => go(), 'aria-current': id === current && 'page' }, icon(id, 25), label)));
 }
@@ -157,7 +159,7 @@ function speakControls(text, voice = null) {
   let take = null, live = null, busy = false;
   const message = h('p.sub.small', { role: 'status', style: 'min-height:21px;margin-top:8px;text-align:center' });
   const control = (name, label, onclick) => h('button', { onclick }, h('span.round', {}, icon(name)), h('span', {}, label));
-  const listen = async (opts) => { message.textContent = await audio.say(fill(text), { ...opts, voice }) || opts.quiet ? '' : 'No Japanese voice found on this device.'; };
+  const listen = async (opts) => { message.textContent = await audio.say(fill(text), { ...opts, voice }) || opts.quiet ? '' : 'The sound didn’t play. Close the app, open it again, and try once more.'; };
   const compare = control('compare', 'Compare', async () => { if (!take) return; await audio.say(fill(text), { voice }); await audio.playBack(take); });
   compare.setAttribute('disabled', '');
   const rec = control('mic', 'Record', async () => {
@@ -646,5 +648,5 @@ audio.hasClips(); // load the clip list now, so the first tap plays right away
 today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app.querySelector('.withart') && app.querySelector('nav')) today(); });
 // Pick up a new version as soon as it's ready, but never in the middle of a session.
-if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (app.querySelector('nav')) location.reload(); });
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (app.querySelector('nav')) location.reload(); else updated = true; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

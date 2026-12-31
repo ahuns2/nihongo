@@ -1,11 +1,17 @@
 // Keeps the app working offline. Bump VERSION whenever files change.
-const VERSION = 'nihongo-12';
+const VERSION = 'nihongo-13';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/core.js', 'js/lessons.js', 'js/reading.js', 'js/kana.js', 'js/numbers.js', 'js/audio.js', 'js/art.js', 'js/ui.js', 'vendor/ts-fsrs.mjs', 'data/dictionary.json', 'audio/manifest.json', 'icons/icon-180.png', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(VERSION);
   await cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })));
   const clips = Object.values(await (await cache.match('audio/manifest.json')).json());
-  await Promise.all(clips.map((f) => cache.add('audio/' + f).catch(() => {})));
+  // A clip's name changes whenever its sound does, so anything already on the phone can be kept. The rest load a few at a time.
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    for (let f; (f = clips.pop());) {
+      const url = 'audio/' + f, have = await caches.match(url);
+      if (have) await cache.put(url, have); else await cache.add(url).catch(() => cache.add(url)).catch(() => {});
+    }
+  }));
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
