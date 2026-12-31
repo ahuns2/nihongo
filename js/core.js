@@ -71,6 +71,8 @@ export function due(state, now = new Date(), offset = 0) {
   const end = +startOfDay(1 + offset, now);
   return Object.keys(state.cards).filter((k) => state.cards[k].due < end).sort((a, b) => (state.cards[a].reps > 0) - (state.cards[b].reps > 0) || state.cards[a].due - state.cards[b].due); // new words never wait behind a pile
 }
+// What's left of today's reviews. Leaving partway doesn't start the limit over.
+export const todaysReviews = (state, now = new Date()) => due(state, now).slice(0, Math.max(0, REVIEW_CAP - (state.log[dayKey(now)]?.[0] ?? 0)));
 export const minutes = (keys) => Math.max(1, Math.round(keys.reduce((n, k) => n + (k[0] === 'k' ? 4 : 9), 0) / 60));
 
 // Words to learn on top of the lessons: anything skipped in a past lesson, then the extra lists. Coming lessons keep their own words.

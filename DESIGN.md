@@ -35,5 +35,7 @@ System font for English, Hiragino Sans for Japanese.
 - One yellow button per screen. On a listening question with no other button, the sound button is the yellow one.
 - How-to text shows three times, then goes away.
 - Screens slide in over 0.28s. Moving between cards has no animation.
-- Removing a word offers Undo.
+- Removing a word, grading a review and marking a word as known all offer Undo.
+- Close and Back stay at the top while the screen scrolls. Going back returns to the same place.
+- If a sound can't play, the screen says so.
 - No streaks, points or scores for accent.

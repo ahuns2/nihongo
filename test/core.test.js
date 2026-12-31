@@ -133,3 +133,12 @@ test('long and short sound pairs differ only in length', async () => {
   const { script } = await import('../tools/make-audio.mjs'), pitch = new Map(script().map((x) => [x.key, x.accent]));
   for (const l of lessons) for (const p of l.ear ?? []) if (!Array.isArray(p[0]) && p[0] !== 'うん' && p[0] !== 'とり') assert.equal(pitch.get(p[0]), pitch.get(p[2]), p[0]);
 });
+test('leaving partway through does not start the review limit over', () => {
+  const s = core.blank(), now = new Date(2026, 0, 20, 9);
+  extras.concat(lessons.flatMap((l) => l.words)).slice(0, 64).forEach((w) => core.addWord(s, w, new Date(2026, 0, 10)));
+  assert.equal(core.todaysReviews(s, now).length, 40);
+  core.todaysReviews(s, now).slice(0, 20).forEach((k) => core.grade(s, k, 'knew', now));
+  assert.equal(core.todaysReviews(s, now).length, 20);
+  core.todaysReviews(s, now).forEach((k) => core.grade(s, k, 'knew', now));
+  assert.equal(core.todaysReviews(s, now).length, 0); assert.ok(core.due(s, now).length >= 24);
+});

@@ -6,6 +6,7 @@ import { h, ja } from './ui.js';
 const KEY = 'nihongo-review', page = document.getElementById('page'), status = document.getElementById('status');
 const fill = (text) => text.replaceAll('{me}', 'サム');
 const clips = fetch('audio/manifest.json').then((r) => r.json()).catch(() => ({}));
+const kept = {}; // what was typed on a line that got unmarked, in case that was a slip
 let notes = {};
 try { notes = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* start empty */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(notes)); } catch { /* private browsing */ } count(); };
@@ -23,7 +24,7 @@ async function play(row, key, text) {
 }
 function line(day, text, en, who, voice) {
   const jp = fill(text), id = `Day ${day}${who ? `, ${who}` : ''}: ${jp}`, box = h('div');
-  const flag = h('button.flag', { onclick: () => { if (id in notes) delete notes[id]; else notes[id] = ''; save(); draw(); box.querySelector('textarea')?.focus(); } }, 'Sounds off');
+  const flag = h('button.flag', { onclick: () => { if (id in notes) { kept[id] = notes[id]; delete notes[id]; } else notes[id] = kept[id] ?? ''; save(); draw(); box.querySelector('textarea')?.focus(); } }, 'Sounds off');
   const row = h('div.line', {}, h('button', { 'aria-label': `Play: ${jp}`, onclick: () => play(row, voice ? `${voice}|${jp}` : jp, jp) }, who ? h('span.who', {}, who) : null, ja('span.jp', jp), h('span.en', {}, fill(en))), flag);
   const draw = () => {
     const on = id in notes;
@@ -38,9 +39,8 @@ function line(day, text, en, who, voice) {
 function show(week) {
   page.replaceChildren(
     h('h1', {}, 'Does this sound natural?'),
-    h('div.intro', {}, h('p', {}, 'These are short scenes from an app that teaches beginner Japanese. Tap a line to hear it. If something sounds off, mark it and write what you’d say.'),
-      h('p', {}, 'The sentences are short and all in hiragana on purpose. Mark anything wrong or strange in the words or the voice.'),
-      ja('p', '不自然なところがあれば「Sounds off」を押して、教えてください。日本語で書いても大丈夫です。')),
+    h('div.intro', {}, ja('p', '不自然なところがあれば「Sounds off」を押して、教えてください。日本語で書いても大丈夫です。'), h('p', {}, 'These are short scenes from an app that teaches beginner Japanese. Tap a line to hear it. If something sounds off, mark it and write what you’d say.'),
+      h('p', {}, 'The sentences are short and all in hiragana on purpose. Mark anything wrong or strange in the words or the voice.')),
     h('div.weeks', {}, Array.from({ length: weekCount }, (_, i) => h('button', { 'aria-pressed': String(i === week), onclick: () => { show(i); } }, `Week ${i + 1}`))),
     ...lessons.map((l, i) => {
       if (weekOf(i) !== week) return null;

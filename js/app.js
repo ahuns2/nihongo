@@ -2,7 +2,7 @@ import * as core from './core.js';
 import { lessons, extras, gists, sceneVoice, weekOf } from './lessons.js';
 import { sets, romaji, choices, hint, pitch, soundOut, toKatakana } from './kana.js';
 import { numbers, bigNumbers, prices, show as figure, priceChoices } from './numbers.js';
-import { pile, pool } from './reading.js';
+import { pile, pool, learnNext } from './reading.js';
 import { spaced } from './spaces.js';
 import * as audio from './audio.js';
 import { illustration, panel } from './art.js';
@@ -21,8 +21,21 @@ let dictionary = null;
 function show(screen, motion = '') {
   audio.stop();
   if (motion) screen.classList.add(motion);
+  undoAction = null;
   app.replaceChildren(screen);
+  settle(screen);
 }
+// A new screen starts at its heading for anyone using VoiceOver.
+function settle(screen) {
+  const start = screen.querySelector('main h1, main');
+  start?.setAttribute('tabindex', '-1'); start?.focus({ preventScroll: true });
+}
+const glide = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+const noSound = 'The sound didn’t play. Close the app, open it again, and try once more.';
+const sounded = async (played, message) => { if (!await played && message.isConnected) message.textContent = noSound; };
+// Once a question is answered, Next is the loud button, and the explanation has to be in view.
+function answered(message) { app.querySelector('.round.big')?.classList.add('calm'); message?.scrollIntoView({ block: 'nearest', behavior: glide }); }
+let undoAction = null; // set just before drawing the next card, and shown in its header
 const button = (label, onclick, kind = '') => h('button.btn' + (kind && '.' + kind), { onclick }, label);
 const roundButton = (name, label, onclick, extra = '') => h('button.round' + extra, { 'aria-label': label, onclick }, icon(name, extra.startsWith('.big') ? 44 : 24));
 const row = (left, side, onclick) => h(onclick ? 'button.row' : 'div.row', { onclick }, h('span', {}, left), h('span.side', {}, side ?? ''), onclick && icon('next', 16));
@@ -42,44 +55,48 @@ function tabs(current) {
 }
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
+const stepsOf = (lesson) => ['review', lesson.kana && 'kana', 'words', lesson.numbers && 'numbers', lesson.ear && 'ear', 'note', lesson.build && 'build', 'recall', 'scene'].filter(Boolean);
+const symbol = (lesson) => { const all = [...lesson.note.mark]; return ja('span', all.length === 3 && !lesson.words.length ? all.join(', ') : lesson.note.mark); };
 function today() {
-  const all = core.due(state), reviews = all.slice(0, core.REVIEW_CAP);
-  const doneToday = state.lastDone === core.dayKey();
-  const lesson = doneToday ? null : lessons[state.day];
+  const all = core.due(state), reviews = core.todaysReviews(state), pace = state.settings.pace;
+  const doneToday = state.lastDone === core.dayKey(), begun = state.stepDay === core.dayKey();
+  const lesson = doneToday ? null : lessons[state.day], learned = core.fresh(state).length;
+  const rest = doneToday || !lesson && !reviews.length && learned >= Math.min(pace, learned + core.nextWords(state, 1).length); // nothing more is asked of you today
   const artDay = doneToday || !lesson ? Math.max(0, state.day - 1) : state.day;
-  const top = h('div.arttop', {}, h('div', { html: illustration(artDay, lessons[artDay].title) }), roundButton('settings', 'Settings', settings, '.r'));
+  const top = h('div.arttop', {}, h('div', { html: illustration(artDay, lessons[artDay].title) }), roundButton('settings', 'Settings', () => settings(), '.r'));
   const main = h('main.withart', {}, top);
   if (lesson) {
-    const mark = [...lesson.note.mark].length === 3 && !lesson.words.length ? [...lesson.note.mark].join(', ') : lesson.note.mark, fresh = core.todaysWords(state).length;
+    const steps = stepsOf(lesson), at = begun ? state.step : 0, left = (name) => steps.indexOf(name) >= at, fresh = left('words') ? core.todaysWords(state).length : 0;
     const parts = [
-      reviews.length && [plural(reviews.length, 'review'), core.minutes(reviews)],
-      lesson.kana && [lesson.kana.label, 3],
-      [[fresh ? plural(fresh, 'new word') + ', plus ' : 'No new words, just ', ja('span', mark)], 1 + Math.round(fresh * 0.4)],
-      lesson.numbers && ['Numbers and prices', 2],
-      lesson.ear && lesson.build && [Array.isArray(lesson.ear[0][0]) ? 'Hear the pitch' : 'Ear training', 1],
-      lesson.build && ['Build a few sentences', lesson.build.length > 3 ? 2 : 1],
-      [lesson.comic ? 'Read a manga page' : lesson.chat ? 'Talk with Mika' : lesson.ear && !lesson.build ? 'Ear training and the scene' : 'Hear and read the scene', lesson.comic || lesson.chat ? 2 : 3],
+      left('review') && reviews.length && [plural(reviews.length, 'review'), core.minutes(reviews)],
+      left('kana') && [lesson.kana.label, 3],
+      left('note') && [[fresh ? plural(fresh, 'new word') + ', plus ' : 'How to use ', symbol(lesson)], 1 + Math.round(fresh * 0.4)],
+      left('numbers') && ['Numbers and prices', 2],
+      left('ear') && [Array.isArray(lesson.ear[0][0]) ? 'Hear the pitch' : 'Ear training', 1],
+      left('build') && ['Build a few sentences', lesson.build.length > 3 ? 2 : 1],
+      left('recall') && learned + fresh && ['Recall today’s words', 1],
+      [lesson.comic ? 'Read a manga page' : lesson.chat ? 'Talk with Mika' : 'Hear and read the scene', lesson.comic || lesson.chat ? 2 : 3],
     ].filter(Boolean);
-    main.append(h('h1', {}, lesson.title), h('p.sub', { style: 'margin:8px 0' }, `About ${parts.reduce((n, x) => n + x[1], 0)} minutes`),
-      h('div.rows', {}, parts.map(([label, m]) => row(label, m + ' min'))),
-      all.length > reviews.length ? h('p.sub.small', { style: 'margin-top:12px' }, `${plural(all.length - reviews.length, 'more review')} will wait for another day. To catch up, lower your new words in Settings.`) : '',
-      h('div.gap', {}, button(state.stepDay === core.dayKey() && state.step > 0 ? 'Continue session' : 'Start session', () => session())));
+    main.append(h('h1', {}, lesson.title), h('p.sub', { style: 'margin:8px 0' }, `About ${plural(parts.reduce((n, x) => n + x[1], 0), 'minute')}${begun && at ? ' left' : ''}`),
+      h('div.plan', {}, parts.map(([label, m]) => row(label, m + ' min'))),
+      left('review') && all.length > reviews.length ? h('p.sub.small', { style: 'margin-top:12px' }, `${plural(all.length - reviews.length, 'more review')} will wait for another day. To catch up, lower your new words in Settings.`) : '',
+      h('div.gap', {}, button(begun ? 'Continue session' : 'Start session', () => session())));
   } else {
-    main.append(h('h1', {}, doneToday ? 'Done for today' : 'You finished all 30 days'),
-      h('p.sub', { style: 'margin:8px 0 16px' }, doneToday ? tomorrowText() : reviews.length ? `About ${plural(core.minutes(reviews), 'minute')} of reviews` : 'Nothing to review today'),
-      reviews.length ? button(`Start ${plural(reviews.length, 'review')}`, () => reviewOnly()) : !doneToday && core.nextWords(state, 1).length ? button(`Learn ${state.settings.pace} new words`, () => learnExtras(state.settings.pace)) : '');
+    main.append(h('h1', {}, rest ? 'Done for today' : 'You finished all 30 days'),
+      h('p.sub', { style: 'margin:8px 0 16px' }, rest ? tomorrowText() : reviews.length ? `About ${plural(core.minutes(reviews), 'minute')} of reviews` : 'Nothing to review today'),
+      rest ? '' : reviews.length ? button(`Start ${plural(reviews.length, 'review')}`, () => reviewOnly(reviews)) : core.nextWords(state, 1).length ? button(`Learn ${pace} new words`, () => learnExtras(pace)) : '');
   }
   const last = state.checks.at(-1), lapsed = Date.now() - (state.backedUp ?? 0) > 30 * 864e5;
   const test = !last || Date.now() - last.at > 14 * 864e5, copy = lapsed && Object.keys(state.cards).length > 20;
   if (test || copy) main.append(h('div.rows.gap', {}, test ? row('Test your reading and listening', '3 min', check) : null,
     copy ? row(['Save a backup', h('span.sub.small', { style: 'display:block' }, 'Your progress is only on this phone')], '', () => backup()) : null));
   main.append(h('h2', {}, 'If you have longer'), h('div.rows', {},
-    state.results.recordedBytes ? null : row('Test recording on this phone', '1 min', recordingTest),
-    doneToday && lessons[state.day] ? row(['Start the next lesson', h('span.sub.small', { style: 'display:block' }, lessons[state.day].title)], '', () => session()) : null,
+    doneToday && lessons[state.day] ? row([begun && state.step ? 'Continue the next lesson' : 'Start the next lesson', h('span.sub.small', { style: 'display:block' }, lessons[state.day].title)], '', () => session()) : null,
+    rest && all.length ? row(`Review ${Math.min(all.length, core.REVIEW_CAP)} more`, `${core.minutes(all.slice(0, core.REVIEW_CAP))} min`, () => reviewOnly(all.slice(0, core.REVIEW_CAP))) : null,
     ...lessons.map((l, i) => (l.chat && i < state.day ? row('Talk with Mika again', '2 min', () => scene(i, { exit: today })) : null)),
     row('Sound out words', '', () => soundOutWords(today)),
     row('Practice hiragana and katakana', '', () => kanaScreen(state.day >= 3 ? 'katakana' : 'hiragana', 'push')),
-    (lesson || doneToday || reviews.length) && core.nextWords(state, 1).length ? row('Learn 5 more words', extraCost(5), () => learnExtras(5)) : null,
+    (lesson || rest || reviews.length) && core.nextWords(state, 1).length ? row('Learn 5 more words', extraCost(5), () => learnExtras(5)) : null,
     lessons.findIndex((l) => l.numbers) < state.day ? row('Practice numbers and prices', '2 min', () => { const f = flow(1, today); numberChart((i, l, m, b) => f.draw(0, i, l, m, b), today); }) : null,
     row('Practice speaking', '', speaking)));
   show(h('div.screen.tabbed', {}, main, tabs('today')));
@@ -87,23 +104,26 @@ function today() {
 const tomorrowText = () => { const k = core.due(state, new Date(), 1); return k.length ? `Tomorrow is ${plural(k.length, 'review')}, about ${plural(core.minutes(k), 'minute')}.` : 'Nothing is due tomorrow.'; };
 const extraCost = (n) => `${core.minutes([...core.due(state, new Date(), 1), ...Array(n + (state.lastDone === core.dayKey() ? 0 : core.todaysWords(state).length)).fill('w')])} min tomorrow`;
 
-function read() {
+const place = (top) => { if (typeof top === 'number') app.querySelector('main').scrollTop = top; };
+const spot = () => app.querySelector('main').scrollTop;
+function read(top) {
   const open = Math.min(state.day + 1, lessons.length);
-  show(h('div.screen.tabbed', {}, h('main', {}, h('h1', {}, 'Read'), h('div.gap', {}, button('Sound out words', () => soundOutWords(read))),
+  show(h('div.screen.tabbed', {}, h('main', {}, h('h1', {}, 'Read'), h('div.gap', {}, button('Sound out words', () => soundOutWords(() => read()))),
     // The week you're in comes first.
-    [...Array(weekOf(open - 1) + 1).keys()].reverse().map((week) => [h('h2', {}, `Week ${week + 1}`), h('div.rows', {}, lessons.slice(0, open).filter((_, i) => weekOf(i) === week).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => scene(week * 7 + i, { exit: read }))))])), tabs('read')));
+    [...Array(weekOf(open - 1) + 1).keys()].reverse().map((week) => [h('h2', {}, `Week ${week + 1}`), h('div.rows', {}, lessons.slice(0, open).filter((_, i) => weekOf(i) === week).map((l, i) => row([ja('span.jp', l.jpTitle), h('span.sub.small', { style: 'display:block' }, l.title)], '', () => { const at = spot(); scene(week * 7 + i, { exit: () => read(at) }); })))])), tabs('read')));
+  place(top);
 }
 
-function words() {
+function words(before) {
   const list = h('div'), head = h('p.sub', { role: 'status', style: 'margin-top:16px' });
-  const input = h('input', { id: 'q', type: 'search', placeholder: 'English or Japanese', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', oninput: () => draw() });
+  const input = h('input', { id: 'q', type: 'search', placeholder: 'English or Japanese', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', value: before?.query, oninput: () => draw(), onkeydown: (e) => { if (e.key === 'Enter') input.blur(); } });
   let turn = 0;
   const has = (id) => !!state.cards['w:' + id];
   const item = (w) => {
     const b = h('button.minor', { onclick: () => { if (has(w.id)) remove(w); else if (!undo(w)) core.addWord(state, w); save(); label(); } });
     const label = () => { const text = has(w.id) ? 'Remove' : removed.has(w.id) ? 'Undo' : 'Add'; b.textContent = text; b.classList.toggle('on', has(w.id)); b.setAttribute('aria-label', text === 'Undo' ? `Undo removing ${w.en}` : `${text} ${w.en}`); };
     label();
-    return h('div.row.word', {}, h('button', { style: 'flex:1;min-width:0;text-align:left', onclick: () => details(w) }, ja('span.jp', w.kanji || w.kana), w.kanji ? ja('span.k', w.kana) : null, h('span.sub.small.en', {}, w.en)), b);
+    return h('div.row.word', {}, h('button', { style: 'flex:1;min-width:0;text-align:left', onclick: () => { const back = { query: input.value, top: spot() }; details(w, () => words(back)); } }, ja('span.jp', w.kanji || w.kana), w.kanji ? ja('span.k', w.kana) : null, h('span.sub.small.en', {}, w.en)), b);
   };
   const draw = async () => {
     const q = input.value.trim(), mine = ++turn;
@@ -120,20 +140,23 @@ function words() {
     list.replaceChildren(...(found ?? []).map(item));
   };
   show(h('div.screen.tabbed', {}, h('main', {}, h('h1', { style: 'margin-bottom:16px' }, 'Words'), h('label.hidden', { for: 'q' }, 'Search'), input, head, list), tabs('words')));
-  draw();
+  draw().then(() => place(before?.top));
 }
 
 async function search(q) {
   try { dictionary ??= (await (await fetch('data/dictionary.json')).json()).map(([kanji, kana, accent, en]) => ({ id: kana + '|' + kanji, kanji, kana, accent, en: whole(en), low: en.toLowerCase() })); } catch { return null; }
   const low = q.toLowerCase(), kata = toKatakana(q), jp = /[^\x00-\x7f]/.test(q), scored = [];
   const word = new RegExp(`(^|[^a-z])${low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`);
+  const known = new Map([...learnNext, ...lessons.flatMap((l) => l.words), ...extras].map((w) => [w.kana + '|' + w.kanji, w]));
   dictionary.forEach((d, i) => {
     let s = -1;
     if (jp) { const k = toKatakana(d.kana); s = d.kanji === q || k === kata ? 0 : d.kanji.startsWith(q) || k.startsWith(kata) ? 2 : d.kanji.includes(q) ? 4 : -1; }
     else if (word.test(d.low)) { const first = d.low.split(/[,;(]/)[0].trim(); s = first === low || first === 'to ' + low ? 0 : d.low.split(/[,;]/).some((x) => x.trim() === low) ? 1 : 3; }
+    if (!jp && known.get(d.id)?.en.toLowerCase().split(/[,;(]/).some((x) => x.trim() === low)) s = 0; // the app’s own wording is often plainer
     if (s >= 0) scored.push([s * 100000 + i, d]);
   });
-  const known = new Map([...lessons.flatMap((l) => l.words), ...extras].map((w) => [w.kana + '|' + w.kanji, w]));
+  // Words the app teaches are the everyday ones, so they lead among equal matches.
+  for (const x of scored) if (known.has(x[1].id)) x[0] -= 50000;
   return scored.sort((a, b) => a[0] - b[0]).slice(0, 40).map(([, { low: _, ...d }]) => known.get(d.id) ?? d);
 }
 
@@ -154,14 +177,14 @@ function undo(w) {
   if (kept[1]) state.words[w.id] = kept[1];
   return true;
 }
-function details(w) {
+function details(w, back) {
   const added = () => !!state.cards['w:' + w.id];
   const body = h('main', { style: 'text-align:center;padding-top:24px' }, wordFace(w), speakControls(w.kana), example(w));
   const foot = h('footer');
   const draw = () => foot.replaceChildren(added() ? button('Remove from my words', () => { remove(w); save(); draw(); }, 'grey') : removed.has(w.id) ? button('Undo remove', () => { undo(w); save(); draw(); }, 'grey') : button('Add to tomorrow’s session', () => { core.addWord(state, w); save(); draw(); }),
     state.known[w.id] ? h('p.sub.small', { style: 'text-align:center;min-height:44px' }, 'Marked as known') : button('I already know it', () => { core.markKnown(state, w.id); save(); draw(); }, 'plain'));
   draw();
-  show(h('div.screen', {}, backBar('Words', words), body, foot), 'push');
+  show(h('div.screen', {}, backBar('Words', back), body, foot), 'push');
 }
 const backBar = (label, go) => h('header.bar', {}, h('button', { onclick: go, style: 'gap:4px;padding:0 8px' }, icon('back', 22), label));
 
@@ -187,7 +210,7 @@ function speakControls(text, voice = null) {
   let take = null, live = null, busy = false;
   const message = h('p.sub.small', { role: 'status', style: 'min-height:24px;margin-top:8px;text-align:center' });
   const control = (name, label, onclick) => h('button', { onclick }, h('span.round', {}, icon(name)), h('span', {}, label));
-  const listen = async (opts) => { message.textContent = await audio.say(fill(text), { ...opts, voice }) || opts.quiet ? '' : 'The sound didn’t play. Close the app, open it again, and try once more.'; };
+  const listen = async (opts) => { message.textContent = await audio.say(fill(text), { ...opts, voice }) || opts.quiet ? '' : noSound; };
   const compare = control('compare', 'Compare', async () => { if (!take) return; await audio.say(fill(text), { voice }); await audio.playBack(take); });
   compare.setAttribute('disabled', '');
   const rec = control('mic', 'Record', async () => {
@@ -202,7 +225,7 @@ function speakControls(text, voice = null) {
       take = next; message.textContent = '';
       compare.removeAttribute('disabled');
     } catch (e) {
-      message.textContent = e.name === 'NotAllowedError' ? 'Microphone access is off. Turn it on in Settings to record.' : 'Recording didn’t start. Try again.';
+      message.textContent = e.name === 'NotAllowedError' ? 'The microphone is off for this app. Turn it on in the iPhone’s Settings app.' : 'Recording didn’t start. Try again.';
     }
     live = null; busy = false;
     rec.classList.remove('live'); rec.lastChild.textContent = 'Record'; rec.firstChild.replaceChildren(icon('mic'));
@@ -213,15 +236,15 @@ function speakControls(text, voice = null) {
 
 // Switches between normal and slower speech everywhere in the app.
 function speedToggle() {
-  const b = h('button.minor.speed', { onclick: () => { setRelaxed(!state.settings.relaxed); draw(); } });
-  const draw = () => { b.replaceChildren(icon('slow', 20), 'Slower'); b.classList.toggle('sel', state.settings.relaxed); b.setAttribute('aria-pressed', String(state.settings.relaxed)); };
+  const b = h('button.minor', { onclick: () => { setRelaxed(!state.settings.relaxed); draw(); } });
+  const draw = () => { b.textContent = 'Slower speech'; b.classList.toggle('sel', state.settings.relaxed); b.setAttribute('aria-pressed', String(state.settings.relaxed)); };
   draw();
   return b;
 }
 
 function flow(total, exit) {
-  const bar = h('i', { style: 'width:0' }), count = h('span.count');
-  const root = h('div.screen', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('div.track', {}, bar), count));
+  const bar = h('i', { style: 'width:0' }), count = h('span.count'), extra = h('span.undo');
+  const root = h('div.screen', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('div.track', {}, bar), extra, count));
   let first = true;
   return {
     draw(step, inside, label, main, footer) {
@@ -229,7 +252,9 @@ function flow(total, exit) {
       bar.style.width = `${Math.round(((step + inside) / total) * 100)}%`; count.textContent = label;
       root.querySelectorAll('main,footer').forEach((n) => n.remove());
       root.append(main, footer ?? '');
-      if (first) { show(root, 'up'); first = false; } else root.classList.remove('up');
+      const undoing = undoAction; undoAction = null;
+      extra.replaceChildren(undoing ? h('button', { onclick: undoing }, 'Undo') : '');
+      if (first) { show(root, 'up'); first = false; } else { root.classList.remove('up'); settle(root); }
     },
   };
 }
@@ -237,8 +262,8 @@ function flow(total, exit) {
 // ---- Daily session ----
 function session() {
   const day = state.day, lesson = lessons[day];
-  if (state.stepDay !== core.dayKey()) Object.assign(state, { step: 0, stepDay: core.dayKey() });
-  const steps = ['review', lesson.kana && 'kana', 'words', lesson.numbers && 'numbers', lesson.ear && 'ear', 'note', lesson.build && 'build', 'recall', 'scene'].filter(Boolean);
+  if (state.stepDay !== core.dayKey()) { Object.assign(state, { step: 0, stepDay: core.dayKey() }); save(); }
+  const steps = stepsOf(lesson);
   const f = flow(steps.length, today);
   const next = () => { state.step += 1; save(); run(); };
   const run = () => {
@@ -246,7 +271,7 @@ function session() {
     if (i >= steps.length) return done(day);
     const at = (inside, label, main, footer) => f.draw(i, inside, label, main, footer);
     ({
-      review: () => reviews(core.due(state).slice(0, core.REVIEW_CAP), at, next),
+      review: () => reviews(core.todaysReviews(state), at, next),
       kana: () => kanaCheck(lesson.kana, at, next),
       words: () => learn(core.todaysWords(state), at, next),
       numbers: () => numberChart(at, next),
@@ -259,15 +284,16 @@ function session() {
   };
   run();
 }
-function reviewOnly() { const f = flow(1, today); reviews(core.due(state).slice(0, core.REVIEW_CAP), (i, l, m, b) => f.draw(0, i, l, m, b), today); }
+function reviewOnly(keys) { const f = flow(1, today); reviews(keys, (i, l, m, b) => f.draw(0, i, l, m, b), today); }
 function learnExtras(n) { const f = flow(1, today); const before = new Set(core.fresh(state)), at = (i, l, m, b) => f.draw(0, i, l, m, b); learn(core.nextWords(state, n), at, () => recall(at, today, before)); }
 // One go at today’s new words before you leave them. Tomorrow’s review is still the first that counts.
 function recall(at, finish, skip = new Set()) { reviews(core.fresh(state).filter((id) => !skip.has(id)).map((id) => 'w:' + id), at, finish, true); }
 
-const ways = { hear: 'What did you hear?', say: 'Say it in Japanese', read: 'What does it mean?' };
+const ways = { hear: 'What does it mean?', say: 'Say it in Japanese', read: 'What does it mean?' };
 function reviews(keys, at, finish, practice = false) {
   // A missed card comes back asking the same thing.
   const queue = keys.map((key) => ({ key, way: practice || !state.settings.sound && core.promptFor(state.cards[key]) === 'hear' ? 'read' : core.promptFor(state.cards[key]) })), total = keys.length, seen = new Set();
+  const stored = (key) => structuredClone({ card: state.cards[key], log: state.log, kana: state.kana, weak: state.weak });
   const step = () => {
     const card = queue[0];
     if (!card) return finish();
@@ -276,20 +302,28 @@ function reviews(keys, at, finish, practice = false) {
     const spoken = kana ? toKatakana(id) : w.kana;
     const label = `${Math.min(seen.size + 1, total)} of ${total}`, inside = seen.size / total;
     const answer = (right) => {
+      const before = !practice && !seen.has(key) ? stored(key) : null;
       // Only the first try of the day counts. After that it repeats until you get it.
       if (!practice && !seen.has(key)) { if (kana) core.gradeKana(state, id, right); else core.grade(state, key, right ? 'knew' : 'forgot'); save(); }
       seen.add(key); queue.shift();
       if (!right) queue.splice(Math.min(3, queue.length), 0, card);
+      if (before && queue.length) undoAction = () => {
+        const { card: was, ...others } = before;
+        Object.assign(state, others); state.cards[key] = was; save();
+        const again = queue.indexOf(card); if (again >= 0) queue.splice(again, 1);
+        queue.unshift(card); seen.delete(key); step();
+      };
       step();
     };
     const reveal = () => {
+      const shownAt = performance.now(), grade = (right) => { if (performance.now() - shownAt > 300) answer(right); }; // a double tap on “Show answer” must not grade the card
       at(inside, label, h('main.center', {}, kana ? [ja('p.glyph', id), h('h1', {}, romaji(id))] : wordFace(w), speakControls(spoken), w && example(w)),
-        h('footer', {}, h('div.pair', {}, button('Missed it', () => answer(false), 'grey'), button('Got it', () => answer(true)))));
+        h('footer', {}, h('div.pair', {}, button('Missed it', () => grade(false), 'grey'), button('Got it', () => grade(true)))));
       say(spoken);
     };
     const ask = (way) => {
       const face = kana ? ja('p.glyph', id) : way === 'hear' ? roundButton('sound', 'Play it again', () => audio.say(spoken), '.big.calm') : way === 'say' ? [h('p.lead', {}, meaning(w.en)[0]), rival(w)] : ja('p.huge' + fit(w.kana), w.kana);
-      at(inside, label, h('main.center', {}, h('p.sub', { style: 'margin-bottom:16px' }, kana ? 'Say this sound' : practice && !seen.size ? 'New today. What does it mean?' : ways[way]), face),
+      at(inside, label, h('main.center', {}, h('p.sub', { style: 'margin-bottom:16px' }, (seen.has(key) ? 'Once more. ' : '') + (kana ? 'Say this sound' : practice && !seen.size ? 'New today. What does it mean?' : ways[way])), face),
         h('footer', {}, button('Show answer', reveal), way === 'hear' && !kana ? button('Show the word', () => ask('read'), 'plain') : null));
       if (way === 'hear' && !kana) { const here = app.querySelector('main'); audio.say(spoken).then((ok) => { if (!ok && here.isConnected) ask('read'); }); }
     };
@@ -307,7 +341,7 @@ function rival(w) {
 // Characters you miss come back in reviews. The ones you know are left alone.
 let quietKana = false; // “Show the sound instead” only changes this check, never the sound elsewhere
 function kanaCheck({ set, label, practice }, at, finish) {
-  const pool = sets[set], list = practice ?? pool, queue = practice ? practice.slice() : pool.filter((k) => !state.cards['k:' + k] && !state.kana[k]), again = new Set(), total = list.length;
+  const pool = sets[set], list = practice ?? pool, queue = practice ? practice.slice() : pool.filter((k) => !state.cards['k:' + k] && !state.kana[k]).sort(() => Math.random() - 0.5), again = new Set(), total = list.length;
   let turn = 0;
   if (!queue.length) return finish();
   const step = () => {
@@ -322,20 +356,20 @@ function kanaCheck({ set, label, practice }, at, finish) {
     const hear = async () => { if (!await audio.say(spoken)) text.textContent = 'No sound? Tap “Show the sound instead” below.'; };
     const options = choices(k, pool);
     const tiles = options.map((c) => h('button.tile', { lang: reading ? 'en' : 'ja', onclick: (e) => {
-      if (picked) return;
+      if (picked) return audio.say(toKatakana(c));
       picked = true;
       const right = c === k;
       if (!again.has(k) && (right ? !practice : !practice || state.cards['k:' + k] || state.kana[k])) core.gradeKana(state, k, right);
       else core.markKana(state, k, right);
       save();
-      if (reading) audio.say(spoken);
+      if (reading || !right) audio.say(spoken);
       tiles[options.indexOf(k)].classList.add('right');
       queue.shift();
       if (right) { text.textContent = 'Right.'; return setTimeout(() => e.target.isConnected && step(), reading ? 750 : 420); }
       e.target.classList.add('wrong'); again.add(k);
       queue.splice(Math.min(4, queue.length), 0, k);
-      text.textContent = `It was ${k}, ${romaji(k)}. ${hint(k, c)}`;
-      nextButton.style.visibility = '';
+      text.textContent = `It was ${k}, ${romaji(k)}. ${hint(k, c)}`.trim() + ' Tap each one to hear it.';
+      nextButton.style.visibility = ''; answered(text);
     } }, face(c)));
     at(doneCount / total, `${Math.min(doneCount + 1, total)} of ${total}`, h('main.center', {},
       h('h1.question', { style: 'margin-bottom:20px' }, reading ? 'What sound is this?' : sound ? 'Which one do you hear?' : 'Which one is this?'),
@@ -382,7 +416,7 @@ function learn(list, at, finish) {
     const firstEver = !Object.keys(state.cards).some((k) => k[0] === 'w');
     at(n / total, `${n + 1} of ${total}`, h('main.center', {}, wordFace(w), firstEver ? h('p.sub.small.balance', { style: 'margin-top:8px' }, 'The line shows your pitch: high on top, low underneath.') : null, speakControls(w.kana), example(w)),
       h('footer', {}, button(n + 1 < total ? 'Next word' : 'Continue', () => { core.addWord(state, w); save(); n += 1; step(); }),
-        h('div.pair', {}, button('I know this', () => { core.markKnown(state, w.id); save(); n += 1; step(); }, 'plain'), spare ? button('Swap it', () => { list[n] = spare; step(); }, 'plain') : null)));
+        h('div.pair', {}, button('I know this', () => { const here = n; core.markKnown(state, w.id); save(); n += 1; if (list[n]) undoAction = () => { delete state.known[w.id]; save(); n = here; step(); }; step(); }, 'plain'), spare ? button('Swap it', () => { list[n] = spare; step(); }, 'plain') : null)));
     say(w.kana);
   };
   step();
@@ -431,9 +465,10 @@ function soundOutWords(exit) {
 
 // Hear the numbers first, then catch prices by ear.
 function numberChart(at, finish) {
-  const chart = (list, wide) => h('div.chart' + (wide ? '.wide' : ''), {}, list.map(([n, kana]) => h('button', { onclick: () => audio.say(kana) }, figure(n), ja('small', kana))));
+  const message = h('p.status', { role: 'status' });
+  const chart = (list, wide) => h('div.chart' + (wide ? '.wide' : ''), {}, list.map(([n, kana]) => h('button', { onclick: () => sounded(audio.say(kana), message) }, figure(n), ja('small', kana))));
   at(0, '', h('main', { style: 'padding-top:20px' }, h('h1.question', {}, 'Tap to hear each number'), chart(numbers), chart(bigNumbers, true),
-    h('div.rule', {}, h('p', {}, 'Stack them from the biggest down. 1,500 is ', ja('span', 'せん'), ' and ', ja('span', 'ごひゃく'), '.'))), h('footer', {}, button('Listen for prices', () => priceRounds(at, finish))));
+    h('div.rule', {}, h('p', {}, 'Stack them from the biggest down. 1,500 is ', ja('span', 'せん'), ' and ', ja('span', 'ごひゃく'), '.')), message), h('footer', {}, button('Listen for prices', () => priceRounds(at, finish))));
 }
 function priceRounds(at, finish) {
   const queue = prices.map(([n]) => [Math.random(), n]).sort((a, b) => a[0] - b[0]).slice(0, 6).map((x) => x[1]), total = queue.length, again = new Set();
@@ -444,15 +479,15 @@ function priceRounds(at, finish) {
     const left = new Set(queue).size, text = h('p.status', { role: 'status' }), go = button('Next', () => step());
     go.style.visibility = 'hidden';
     const tiles = priceChoices(n).map((x) => h('button.tile.price', { onclick: (e) => {
-      if (picked) return audio.say(x + '円');
+      if (picked) return sounded(audio.say(x + '円'), text);
       picked = true; queue.shift();
       tiles.find((y) => y.dataset.n === String(n)).classList.add('right');
       if (x !== n) { e.currentTarget.classList.add('wrong'); if (!again.has(n)) queue.splice(Math.min(2, queue.length), 0, n); again.add(n); }
       text.replaceChildren(x === n ? 'Right. ' : `It was ¥${figure(n)}. `, ja('span', prices.find(([y]) => y === n)[1] + 'えん'));
-      go.style.visibility = '';
+      go.style.visibility = ''; answered(text);
     }, 'data-n': x }, '¥' + figure(x)));
-    at(1 - left / (total + 1), `${Math.min(total - left + 1, total)} of ${total}`, h('main.center', {}, h('h1.question', { style: 'margin-bottom:20px' }, 'What’s the price?'), roundButton('sound', 'Play again', () => audio.say(n + '円'), '.big'), h('div.grid2', {}, tiles), text), h('footer', {}, go));
-    audio.say(n + '円');
+    at(1 - left / (total + 1), `${Math.min(total - left + 1, total)} of ${total}`, h('main.center', {}, h('h1.question', { style: 'margin-bottom:20px' }, 'What’s the price?'), roundButton('sound', 'Play again', () => sounded(audio.say(n + '円'), text), '.big'), h('div.grid2', {}, tiles), text), h('footer', {}, go, button('Skip prices', finish, 'plain')));
+    sounded(audio.say(n + '円'), text);
   };
   step();
 }
@@ -470,17 +505,17 @@ function ear(pairs, at, finish) {
     const text = h('p.status', { role: 'status' });
     const go = button('Next', () => { n += 1; step(); }); go.style.visibility = 'hidden';
     const tile = (x) => h('button.tile.word', { onclick: (e) => {
-      if (picked) return audio.say(x.clip);
+      if (picked) return sounded(audio.say(x.clip), text);
       picked = true;
       e.currentTarget.classList.add(x === target ? 'right' : 'wrong');
       if (x !== target) (x === a ? right : left).classList.add('right');
-      text.textContent = `${x === target ? 'Right. ' : `It was ${target.said}. `}Tap each one to hear them again.`;
-      go.style.visibility = '';
+      text.textContent = `${x === target ? 'Right. ' : `It was ${target.said}. `}Tap each one to hear it again.`;
+      go.style.visibility = ''; answered(text);
     } }, x.face(), h('small', {}, x.en));
     const left = tile(a), right = tile(b);
-    at(n / rounds.length, `${n + 1} of ${rounds.length}`, h('main.center', {}, h('h1.question', { style: 'margin-bottom:20px' }, 'Which one do you hear?'), byPitch && n === 0 ? h('p.sub.small.balance', { style: 'margin:-12px 0 20px' }, 'Same sounds, different pitch. Listen for whether it starts high or low.') : null, roundButton('sound', 'Play again', () => audio.say(target.clip), '.big'), h('div.grid2', {}, left, right), text),
+    at(n / rounds.length, `${n + 1} of ${rounds.length}`, h('main.center', {}, h('h1.question', { style: 'margin-bottom:20px' }, 'Which one do you hear?'), byPitch && n === 0 ? h('p.sub.small.balance', { style: 'margin:-12px 0 20px' }, 'Same sounds, different pitch. Listen for whether it starts high or low.') : null, roundButton('sound', 'Play again', () => sounded(audio.say(target.clip), text), '.big'), h('div.grid2', {}, left, right), text),
       h('footer', {}, go, button('Skip ear training', finish, 'plain')));
-    audio.say(target.clip);
+    sounded(audio.say(target.clip), text);
   };
   step();
 }
@@ -524,6 +559,9 @@ function note(n, at, finish, nextLabel) {
   h('footer', {}, button(nextLabel, finish)));
 }
 
+// A past lesson's note, opened from its scene.
+const noteRow = (day, exit) => { const n = lessons[day].note; return h('div.rows', { style: 'margin-top:20px' }, row([ja('b', [...n.mark].length > 3 || lessons[day].words.length ? n.mark : [...n.mark].join(', ')), '  ', prose(n.title)], '', () => note(n, (_, label, main) => show(h('div.screen', {}, backBar('Scene', () => scene(day, { exit })), main), 'push')))); };
+
 // A manga page: panels run right to left, and the text in the bubbles runs top to bottom.
 function comic(day, { exit, finish }) {
   const lesson = lessons[day], help = h('p.sub', { role: 'status' }, 'Tap a bubble to hear it. Start at the top right.');
@@ -535,7 +573,7 @@ function comic(day, { exit, finish }) {
     } }, text);
   }))));
   show(h('div.screen', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('span', { style: 'flex:1' }), speedToggle()),
-    h('main', {}, h('h1.question', { style: 'margin-bottom:12px' }, lesson.title), page), h('footer', {}, h('div.caption', {}, help), button(finish ? 'Finish' : 'Close', finish ?? exit))), finish ? '' : 'up');
+    h('main', {}, h('h1.question', { style: 'margin-bottom:12px' }, lesson.title), page, finish ? null : noteRow(day, exit)), h('footer', {}, h('div.caption', {}, help), finish && button('Finish', finish))), finish ? '' : 'up');
 }
 
 // Mika speaks and you choose what to say. An answer that doesn't fit gets a puzzled reply and another try.
@@ -544,7 +582,7 @@ function chat(day, { exit, finish }) {
   const tip = early('chat', 'Tap a bubble to hear it again and see what it means.');
   let meanings = false;
   // Keep the newest bubble just above the answers.
-  const follow = () => requestAnimationFrame(() => list.lastChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }));
+  const follow = () => requestAnimationFrame(() => list.lastChild?.scrollIntoView({ block: 'end', behavior: glide }));
   const speak = (l) => audio.say(l.jp, { voice: sceneVoice(lesson, l.who) });
   const add = (l) => {
     const small = h('small', { hidden: true }, l.en);
@@ -553,7 +591,7 @@ function chat(day, { exit, finish }) {
     follow();
     return speak(l);
   };
-  const close = () => foot.replaceChildren(h('div.pair', {}, button('Talk again', () => { list.replaceChildren(); turn(0); }, 'grey'), button(finish ? 'Finish' : 'Close', finish ?? exit)));
+  const close = () => foot.replaceChildren(h('div.pair', {}, button('Talk again', () => { list.replaceChildren(); turn(0); }, 'grey'), finish ? button('Finish', finish) : button('Close', exit, 'grey')));
   const turn = (i) => {
     const q = turns[i], wrong = new Set();
     if (!q) { close(); return add(end); }
@@ -571,7 +609,7 @@ function chat(day, { exit, finish }) {
     draw(); add(q);
   };
   show(h('div.screen', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('span', { style: 'flex:1' }), speedToggle()),
-    h('main', {}, h('h1.question', {}, lesson.title), tip && h('p.sub.under-title', {}, tip), list), foot), finish ? '' : 'up');
+    h('main', {}, h('h1.question', {}, lesson.title), tip && h('p.sub.under-title', {}, tip), finish ? null : noteRow(day, exit), list), foot), finish ? '' : 'up');
   turn(0);
 }
 
@@ -582,12 +620,12 @@ function scene(day, { exit, finish }) {
   let open = -1;
   const list = h('div.lines'), foot = h('footer'), tip = h('p.sub.under-title'), tips = { read: early('read', 'Tap a line to hear it and see what it means.'), listen: finish ? early('listen', 'You don’t need to catch every word.') : '', say: '' };
   const advise = (key) => { tip.textContent = tips[key]; tip.hidden = !tips[key]; };
-  const play = (l) => audio.say(fill(l.jp), { voice: sceneVoice(lesson, l.who) });
+  const play = async (l) => { const ok = await audio.say(fill(l.jp), { voice: sceneVoice(lesson, l.who) }); if (!ok && tip.isConnected) { tip.hidden = false; tip.textContent = noSound; } return ok; };
   const bubble = (l, i, extra = '') => h('button.bubble' + (l.who === 'You' ? '.you' : '') + extra, { onclick: () => { open = open === i ? -1 : i; draw(); if (open === i) play(l); }, 'aria-expanded': String(open === i) }, h('span.who', {}, l.who), ja('span.jp', shown(l.jp)), open === i ? h('small', {}, fill(l.en)) : null);
   const draw = () => {
     advise('read');
-    list.replaceChildren(...lesson.scene.map((l, i) => bubble(l, i)));
-    foot.replaceChildren(h('div.pair', {}, button('Listen only', () => { listen(); }, 'grey'), button('Say your lines', () => roleplay(0), 'grey')), button(finish ? 'Finish' : 'Close', finish ?? exit));
+    list.replaceChildren(...lesson.scene.map((l, i) => bubble(l, i)), finish ? '' : noteRow(day, exit));
+    foot.replaceChildren(h('div.pair', {}, button('Listen only', () => { listen(); }, 'grey'), button('Say your lines', () => roleplay(0), 'grey')), finish ? button('Finish', finish) : '');
   };
   // The whole scene by ear, with one question to answer. The words stay hidden until you’ve tried.
   let run = 0;
@@ -606,8 +644,8 @@ function scene(day, { exit, finish }) {
     for (const [i, l] of lesson.scene.entries()) {
       if (mine !== run || !list.isConnected) return;
       lines.forEach((b, k) => b.classList.toggle('now', k === i));
-      lines[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      if (!await play(l) && mine === run) return read();
+      lines[i].scrollIntoView({ block: 'nearest', behavior: glide });
+      if (!await play(l) && mine === run) { read(); tip.hidden = false; tip.textContent = noSound; return; }
     }
     if (mine !== run || !list.isConnected) return;
     lines.forEach((b) => b.classList.remove('now'));
@@ -619,14 +657,15 @@ function scene(day, { exit, finish }) {
     if (!l) { open = -1; return draw(); }
     advise('say');
     list.replaceChildren(...lesson.scene.map((x, j) => h('div.bubble' + (x.who === 'You' ? '.you' : '') + (j === i ? '.now' : ''), {}, h('span.who', {}, x.who), x.who !== 'You' || j < i || (j === i && revealed) ? ja('span.jp', shown(x.jp)) : null, x.who === 'You' && j >= i ? h('small', {}, fill(x.en)) : null)));
-    list.children[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    list.children[i].scrollIntoView({ block: 'center', behavior: glide });
     const next = button(i + 1 < lesson.scene.length ? 'Next line' : 'Back to the scene', () => roleplay(i + 1));
     if (you && !revealed) return foot.replaceChildren(button('Show my line', () => roleplay(i, true)));
     foot.replaceChildren(...(you ? [speakControls(l.jp, sceneVoice(lesson, l.who))] : []), next);
     if (await play(l) && !you && next.isConnected) roleplay(i + 1);
   };
   draw();
-  show(h('div.screen', {}, h('main', {}, h('div.arttop', {}, h('div', { html: illustration(day, lesson.title) }), roundButton('close', 'Close scene', exit, '.l')), h('div.titled', {}, h('h1.question', {}, lesson.title), speedToggle()), tip, list), foot), finish ? '' : 'up');
+  show(h('div.screen.scene', {}, h('header.bar', {}, h('button', { 'aria-label': 'Close', onclick: exit }, icon('close', 22)), h('span', { style: 'flex:1' }), speedToggle()),
+    h('main', {}, h('div', { html: illustration(day, lesson.title) }), h('h1.question', {}, lesson.title), tip, list), foot), finish ? '' : 'up');
   if (finish && state.settings.sound) listen(true);
 }
 
@@ -677,8 +716,8 @@ function check() {
       if (!w) { result.hear = [right, words.length]; return speakingPart(); }
       const lead = (x) => meaning(x.en)[0], wrong = shuffle(learned.filter((x) => x !== w && !senses(x).some((s) => senses(w).includes(s)))).slice(0, 3);
       const go = button('Next', () => { n += 1; step(); }); go.style.visibility = 'hidden';
-      const options = shuffle([w, ...wrong]).map((x) => { const b = h('button.reply.short', { onclick: () => { if (picked) return; picked = true; right += x === w; b.classList.add(x === w ? 'right' : 'wrong'); options[options.findIndex((o) => o.dataset.id === w.id)].classList.add('right'); go.style.visibility = ''; }, 'data-id': x.id }, lead(x)); return b; });
-      f.draw(1, n / words.length, `${n + 1} of ${words.length}`, middle(h('h1.question', { style: 'margin-bottom:20px' }, 'What did you hear?'), roundButton('sound', 'Play it again', () => audio.say(w.kana), '.big'), h('div.replies.gap', { style: 'width:100%' }, options)), h('footer', {}, go));
+      const options = shuffle([w, ...wrong]).map((x) => { const b = h('button.reply.short', { onclick: () => { if (picked) return; picked = true; right += x === w; b.classList.add(x === w ? 'right' : 'wrong'); options[options.findIndex((o) => o.dataset.id === w.id)].classList.add('right'); go.style.visibility = ''; answered(); }, 'data-id': x.id }, lead(x)); return b; });
+      f.draw(1, n / words.length, `${n + 1} of ${words.length}`, middle(h('h1.question', { style: 'margin-bottom:20px' }, 'What does it mean?'), roundButton('sound', 'Play it again', () => audio.say(w.kana), '.big'), h('div.replies.gap', { style: 'width:100%' }, options)), h('footer', {}, go));
       audio.say(w.kana);
     };
     step();
@@ -688,9 +727,9 @@ function check() {
     const step = () => {
       const w = words[n];
       if (!w) { result.say = [right, words.length]; return finish(); }
-      const at = (main, foot) => f.draw(2, n / words.length, `${n + 1} of ${words.length}`, main, h('footer', {}, foot)), mark = (ok) => { right += ok; n += 1; step(); };
+      let shownAt = 0; const at = (main, foot) => f.draw(2, n / words.length, `${n + 1} of ${words.length}`, main, h('footer', {}, foot)), mark = (ok) => { if (performance.now() - shownAt < 300) return; right += ok; n += 1; step(); };
       at(middle(h('p.sub', { style: 'margin-bottom:16px' }, ways.say), h('p.lead', {}, meaning(w.en)[0]), rival(w)), button('Show answer', () => {
-        at(middle(wordFace(w), speakControls(w.kana)), h('div.pair', {}, button('Missed it', () => mark(false), 'grey'), button('Got it', () => mark(true)))); audio.say(w.kana);
+        at(middle(wordFace(w), speakControls(w.kana)), h('div.pair', {}, button('Missed it', () => mark(false), 'grey'), button('Got it', () => mark(true)))); shownAt = performance.now(); audio.say(w.kana);
       }));
     };
     step();
@@ -728,7 +767,7 @@ function settings(motion = true) {
   } });
   const name = h('input', { id: 'name', value: state.settings.name, maxlength: '12', lang: 'ja', oninput: () => { state.settings.name = name.value.trim() || 'サム'; save(); } });
   show(h('div.screen', {}, backBar('Today', today), h('main', {}, h('h1', {}, 'Settings'),
-    h('h2', {}, 'Your name in the scenes'), h('label.sub.small', { for: 'name', style: 'display:block;margin:4px 0 12px' }, 'In katakana'), name,
+    h('h2', {}, 'Your name in the scenes'), h('label.sub.small', { for: 'name', style: 'display:block;margin:4px 0 12px' }, 'In katakana. Lines with any name but サム use the phone’s own voice.'), name,
     h('h2', {}, 'New words a day'), h('div.segments.four', {}, [3, 5, 8, 10].map((n) => h('button', { 'aria-pressed': String(state.settings.pace === n), onclick: () => { state.settings.pace = n; save(); settings(false); } }, String(n)))),
     h('p.sub.small', { style: 'margin-top:8px' }, 'Each new word adds a few reviews over the next weeks.'),
     h('h2', {}, 'Sound and speaking'), h('div.rows', {}, row('Test recording on this phone', '', () => recordingTest()), toggle('Slower speech', state.settings.relaxed, setRelaxed), toggle('Play audio automatically', state.settings.sound, (on) => { state.settings.sound = on; save(); })),
@@ -754,25 +793,21 @@ async function recordingTest() {
       Object.assign(result, { recordedBytes: take.size, format: take.type });
       status.textContent = take.size > 1000 ? 'Recorded. Now play it back.' : 'The recording came out empty.';
       if (take.size > 1000) [mine, both].forEach((b) => b.removeAttribute('disabled'));
-    } catch (e) { result.error = e.name; status.textContent = e.name === 'NotAllowedError' ? 'The phone blocked the microphone. Check Settings, then try again.' : `Recording failed (${e.name}).`; }
+    } catch (e) { result.error = e.name; status.textContent = e.name === 'NotAllowedError' ? 'The microphone is off for this app. Turn it on in the iPhone’s Settings app.' : `Recording failed (${e.name}).`; }
     live = null; rec.replaceChildren(icon('mic'), 'Record'); draw();
   } }, icon('mic'), 'Record');
   const mine = button('Play yours', async () => { result.playedBack = await audio.playBack(take); draw(); }, 'grey');
   const both = button('Play both', async () => { await audio.say(line); result.playedBoth = await audio.playBack(take); draw(); }, 'grey');
   [mine, both].forEach((b) => b.setAttribute('disabled', ''));
-  const checks = h('div.rows'), questions = h('div.rows'), report = h('textarea', { readonly: true, 'aria-label': 'Test results', rows: '6', style: 'width:100%;margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px;font:13px/1.4 ui-monospace,monospace;resize:none;background:none;color:inherit' });
-  const ask = (key, text) => h('div.row', {}, h('span', {}, text), ['Yes', 'No'].map((a) => h('button.minor' + (result[key] === a ? '.sel' : ''), { style: 'min-width:56px', 'aria-pressed': String(result[key] === a), onclick: () => { result[key] = a; draw(); } }, a)));
+  const checks = h('div.rows');
   const draw = () => {
     state.results = result; save();
     checks.replaceChildren(row('Opened from the Home Screen', standalone ? 'Yes' : 'No'), row('Recording available', result.canRecord ? 'Yes' : 'No'), row('Japanese voice', result.voice === 'none' ? 'Not found' : result.voice), row('Works offline', offline ? 'Yes' : 'Not yet'), row('Protected storage', stored ? 'Yes' : 'Not granted'));
-    questions.replaceChildren(ask('clear', 'Was your voice clear?'), ask('loud', 'Was the Japanese voice still loud after recording?'), ask('reask', 'Close and reopen the app. Did it ask for the microphone again?'));
-    report.value = JSON.stringify(result, null, 1);
   };
   draw();
-  show(h('div.screen', {}, backBar('Settings', settings), h('main', {}, h('h1', {}, 'Recording test'), standalone ? null : h('p.sub.gap', {}, 'For a real test, tap Share, then Add to Home Screen, and open it from there.'),
+  show(h('div.screen', {}, backBar('Settings', () => settings()), h('main', {}, h('h1', {}, 'Recording test'), standalone ? null : h('p.sub.gap', {}, 'For a real test, tap Share, then Add to Home Screen, and open it from there.'),
     h('button.rule', { style: 'text-align:center', onclick: () => audio.say(line) }, ja('span.jp', line), h('span.sub', { style: 'display:block' }, 'Excuse me, where is the station?')), status, rec, h('div.pair', { style: 'margin-top:8px' }, mine, both),
-    h('h2', {}, 'What you noticed'), questions, h('h2', {}, 'What the phone reports'), checks,
-    h('h2', {}, 'Send me the results'), report, h('div', { style: 'margin-top:8px' }, button('Copy results', async (e) => { try { await navigator.clipboard.writeText(report.value); e.target.textContent = 'Copied'; } catch { report.select(); e.target.textContent = 'Select the text above and copy it'; } }, 'grey')))), 'push');
+    h('h2', {}, 'What the phone reports'), checks)), 'push');
 }
 
 navigator.storage?.persist?.().catch(() => {}); // ask the phone not to clear your progress
