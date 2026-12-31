@@ -39,7 +39,7 @@ function show(week) {
   page.replaceChildren(
     h('h1', {}, 'Does this sound natural?'),
     h('div.intro', {}, h('p', {}, 'These are short scenes from an app that teaches beginner Japanese. Tap a line to hear it. If something sounds off, mark it and write what you’d say.'),
-      h('p', {}, 'Simple is fine, and so is all the hiragana. Wrong or strange isn’t, in the words or in the voice.'),
+      h('p', {}, 'The sentences are short and all in hiragana on purpose. Mark anything wrong or strange in the words or the voice.'),
       ja('p', '不自然なところがあれば「Sounds off」を押して、教えてください。日本語で書いても大丈夫です。')),
     h('div.weeks', {}, Array.from({ length: weekCount }, (_, i) => h('button', { 'aria-pressed': String(i === week), onclick: () => { show(i); } }, `Week ${i + 1}`))),
     ...lessons.map((l, i) => {
@@ -61,7 +61,7 @@ document.getElementById('send').onclick = async () => {
     else { await navigator.clipboard.writeText(text); status.textContent = 'Copied. Paste it into a message.'; }
   } catch (e) {
     if (e.name === 'AbortError') return;
-    try { await navigator.clipboard.writeText(text); status.textContent = 'Copied. Paste it into a message.'; } catch { status.textContent = 'That didn’t work. A screenshot is fine too.'; }
+    try { await navigator.clipboard.writeText(text); status.textContent = 'Copied. Paste it into a message.'; } catch { status.textContent = 'Your notes couldn’t be shared or copied. Send a screenshot instead.'; }
   }
 };
 // Opens on the week in the link (?week=2), then on the week they've already marked, then on the newest.
